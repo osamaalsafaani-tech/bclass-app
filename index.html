@@ -19,6 +19,18 @@
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
 <body class="rep-body">
+  <!-- 0) MANDATORY APP UPDATE GATE -->
+  <div class="gate-screen hidden" id="forceUpdateGate" style="z-index:9999;">
+    <div class="gate-card" style="text-align:center;">
+      <img data-brand-logo src="./assets/icon-192.png" alt="Logo" class="gate-logo" style="width:84px;height:84px;" />
+      <h2 style="font-size:1.2rem;font-weight:800;margin-bottom:8px;color:var(--primary);">🚀 تحديث إلزامي للتطبيق</h2>
+      <p id="forceUpdateMsg" class="muted" style="margin-bottom:16px;line-height:1.6;">يتوفر تحديث مهم لتطبيق Route Plan — يرجى التحديث للمتابعة.</p>
+      <a id="btnForceUpdateLink" href="https://bclass-app.pages.dev/RoutePlan.apk" target="_blank" rel="noopener" class="btn-primary" style="display:block;width:100%;text-decoration:none;padding:12px;">⬇️ تحميل التحديث الآن</a>
+      <button type="button" class="btn-ghost" id="btnRetryVersionCheck" style="width:100%;margin-top:10px;">↻ إعادة التحقق</button>
+    </div>
+    <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
+  </div>
+
   <!-- 1) SPLASH SCREEN -->
   <div class="gate-screen" id="splashScreen">
     <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="gate-logo" style="width:96px;height:96px;" />

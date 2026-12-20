@@ -727,6 +727,15 @@
   }
 
   function attemptEnterCustomer(cust) {
+    const isAdminPreview = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
+    if (isAdminPreview) {
+      activeCustomer = cust;
+      CAM_UTILS.playScanBeep(true);
+      renderCustomerPage();
+      showScreen('screenCustomer');
+      return;
+    }
+
     const pos = GPS_GUARD.getCurrentPos();
     if (!pos) {
       showToast(I18N.t('gps_locked_desc'));
@@ -795,10 +804,136 @@
     }
   }
 
+  function resetVisitTasksForm() {
+    ['chkTaskCollection', 'chkTaskShelfPhoto', 'chkTaskReturns', 'chkTaskPromo11'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.checked = false;
+    });
+    ['taskCardCollection', 'taskCardShelfPhoto', 'taskCardReturns', 'taskCardPromo11'].forEach(id => {
+      document.getElementById(id)?.classList.remove('checked');
+    });
+    document.getElementById('bodyTaskReturns')?.classList.add('hidden');
+    document.getElementById('bodyTaskPromo11')?.classList.add('hidden');
+    const retRef = document.getElementById('inpReturnRef'); if (retRef) retRef.value = '';
+    const p11Ref = document.getElementById('inpPromo11Ref'); if (p11Ref) p11Ref.value = '';
+  }
+
+  function bindTaskToggle(chkId, cardId, bodyId = null) {
+    const chk = document.getElementById(chkId);
+    if (!chk) return;
+    chk.addEventListener('change', () => {
+      document.getElementById(cardId)?.classList.toggle('checked', chk.checked);
+      if (bodyId) document.getElementById(bodyId)?.classList.toggle('hidden', !chk.checked);
+    });
+  }
+  bindTaskToggle('chkTaskCollection', 'taskCardCollection');
+  bindTaskToggle('chkTaskShelfPhoto', 'taskCardShelfPhoto');
+  bindTaskToggle('chkTaskReturns', 'taskCardReturns', 'bodyTaskReturns');
+  bindTaskToggle('chkTaskPromo11', 'taskCardPromo11', 'bodyTaskPromo11');
+
+  document.getElementById('btnQuickShelfPhoto')?.addEventListener('click', () => {
+    const chk = document.getElementById('chkTaskShelfPhoto');
+    if (chk) { chk.checked = true; document.getElementById('taskCardShelfPhoto')?.classList.add('checked'); }
+    const catSel = document.getElementById('photoCategorySelect');
+    if (catSel) catSel.value = 'shelf';
+    document.querySelector('[data-ctab="camera"]')?.click();
+    document.getElementById('custPhotoFile')?.click();
+  });
+
+  document.getElementById('btnQuickPromo11Photo')?.addEventListener('click', () => {
+    const chk = document.getElementById('chkTaskPromo11');
+    if (chk) {
+      chk.checked = true;
+      document.getElementById('taskCardPromo11')?.classList.add('checked');
+      document.getElementById('bodyTaskPromo11')?.classList.remove('hidden');
+    }
+    const catSel = document.getElementById('photoCategorySelect');
+    if (catSel) catSel.value = 'promo11';
+    const refVal = (document.getElementById('inpPromo11Ref')?.value || '').trim();
+    const noteEl = document.getElementById('photoNoteInput');
+    if (refVal && noteEl && !noteEl.value) noteEl.value = `رقم المرجع (1+1): ${refVal}`;
+    document.querySelector('[data-ctab="camera"]')?.click();
+    document.getElementById('custPhotoFile')?.click();
+  });
+
+  document.getElementById('btnSaveVisitTasks')?.addEventListener('click', () => {
+    if (!activeCustomer) return;
+    const parts = [];
+    if (document.getElementById('chkTaskCollection')?.checked) parts.push('💵 تحصيل');
+    if (document.getElementById('chkTaskShelfPhoto')?.checked) parts.push('📷 تصوير رفوف العميل');
+    if (document.getElementById('chkTaskReturns')?.checked) {
+      const retRef = (document.getElementById('inpReturnRef')?.value || '').trim();
+      parts.push(`↩️ مرتجعات منتهية${retRef ? ` (رقم المرتجع: ${retRef})` : ''}`);
+    }
+    if (document.getElementById('chkTaskPromo11')?.checked) {
+      const p11Ref = (document.getElementById('inpPromo11Ref')?.value || '').trim();
+      parts.push(`🎁 عرض 1+1${p11Ref ? ` (رقم المرجع: ${p11Ref})` : ''}`);
+    }
+
+    if (parts.length === 0) {
+      showToast('اختر نوع الزيارة أولاً (تحصيل / تصوير رفوف / مرتجعات منتهية / عرض 1+1)');
+      return;
+    }
+    const visit = getVisitFor(activeCustomer.code, selectedDateISO);
+    DB.savePhoto({
+      id: `vt_${Date.now()}`,
+      visitId: visit ? visit.id : '',
+      repCode: currentUser.repCode,
+      repName: currentUser.fullName,
+      customerCode: String(activeCustomer.code),
+      customerName: activeCustomer.name,
+      category: 'مهام الزيارة',
+      note: parts.join(' • '),
+      photoDataUrl: '',
+      capturedAt: new Date().toISOString()
+    });
+    resetVisitTasksForm();
+    renderCustomerVisitTasksLog();
+    renderCustomerPhotos();
+    updateNetworkStrip();
+    showToast('تم حفظ تفاصيل الزيارة ✓');
+  });
+
+  function renderCustomerVisitTasksLog() {
+    if (!activeCustomer) return;
+    const allForCust = DB.getPhotos().filter(p => String(p.customerCode) === String(activeCustomer.code));
+    const shelfCount = allForCust.filter(p => p.category === 'shelf' && p.photoDataUrl).length;
+    const p11Count = allForCust.filter(p => p.category === 'promo11' && p.photoDataUrl).length;
+    const shelfBadge = document.getElementById('taskShelfPhotoCount');
+    if (shelfBadge) shelfBadge.textContent = `${shelfCount} صورة`;
+    const p11Badge = document.getElementById('taskPromo11PhotoCount');
+    if (p11Badge) p11Badge.textContent = `${p11Count} صورة`;
+    if (shelfCount > 0) {
+      const chk = document.getElementById('chkTaskShelfPhoto');
+      if (chk) { chk.checked = true; document.getElementById('taskCardShelfPhoto')?.classList.add('checked'); }
+    }
+    if (p11Count > 0) {
+      const chk = document.getElementById('chkTaskPromo11');
+      if (chk) { chk.checked = true; document.getElementById('taskCardPromo11')?.classList.add('checked'); }
+    }
+    const logs = allForCust.filter(p => p.category === 'مهام الزيارة').slice(0, 5);
+    const wrap = document.getElementById('custVisitTasksLog');
+    if (wrap) {
+      wrap.innerHTML = logs.map(l => `
+        <div class="card-box" style="padding:10px;background:#f0fdf4;border-color:#bbf7d0;">
+          <div style="display:flex;justify-content:space-between;font-size:0.76rem;margin-bottom:4px;">
+            <span class="pill green">📋 نوع الزيارة</span>
+            <span class="muted">${new Date(l.capturedAt).toLocaleString()}</span>
+          </div>
+          <div style="font-size:0.86rem;font-weight:700;line-height:1.6;">${l.note}</div>
+        </div>
+      `).join('');
+    }
+  }
+
   function renderCustomerPage() {
     if (!activeCustomer) return;
     document.getElementById('custPageName').textContent = activeCustomer.name;
+    // Always open on Visit Tasks tab first!
+    document.querySelector('[data-ctab="tasks"]')?.click();
+    resetVisitTasksForm();
     updateActiveCustomerDistBadge();
+    renderCustomerVisitTasksLog();
     renderCustomerPhotos();
     renderCustomerItemsTable();
   }
@@ -815,6 +950,8 @@
       pendingCustPhotoDataUrl = await CAM_UTILS.compressAndStampPhoto(file, {
         customerName: activeCustomer ? activeCustomer.name : '',
         repName: currentUser ? currentUser.fullName : '',
+        repCode: currentUser ? currentUser.repCode : '',
+        locationLabel: activeCustomer ? [activeCustomer.district, activeCustomer.street].filter(Boolean).join(' - ') : '',
         gps: GPS_GUARD.getCurrentPos()
       });
       const prev = document.getElementById('custPhotoPreview');

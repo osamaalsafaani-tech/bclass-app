@@ -121,6 +121,24 @@ window.DB = (() => {
     return list;
   }
 
+  async function deleteUser(username) {
+    const target = String(username || '').trim();
+    if (!target) return;
+    const filtered = getUsers().filter(u => String(u.username).toLowerCase() !== target.toLowerCase());
+    saveUsers(filtered);
+    if (navigator.onLine && isCloudReady()) {
+      const cfg = getCloudConfig();
+      const base = cfg.url.replace(/\/+$/, '');
+      try {
+        await fetch(`${base}/rest/v1/users?username=eq.${encodeURIComponent(target)}`, {
+          method: 'DELETE',
+          headers: buildHeaders(cfg.key)
+        });
+      } catch {}
+    }
+    return filtered;
+  }
+
   // Products (Auto-load bundled 1,632 items from Price list.xlsx)
   function getProducts() {
     const bundled = Array.isArray(window.BUNDLED_PRODUCTS) ? window.BUNDLED_PRODUCTS : [];
@@ -166,8 +184,11 @@ window.DB = (() => {
     const pins = getCustomerPins();
     pins[String(customerCode)] = { lat: Number(lat), lng: Number(lng), pinnedAt: new Date().toISOString() };
     save(KEYS.customerPins, pins);
+    const routeCust = (getRoutes().customers || []).find(c => String(c.code) === String(customerCode));
     enqueueSync('customers', 'upsert', {
       customer_code: String(customerCode),
+      name_ar: routeCust?.name || `Customer ${customerCode}`,
+      rep_code: String(routeCust?.repCode || ''),
       lat: Number(lat),
       lng: Number(lng)
     }, 'customer_code');
@@ -328,7 +349,7 @@ window.DB = (() => {
     const headers = buildHeaders(cfg.key);
 
     try {
-      const [brandRes, usersRes, prodRes, visitsRes, checksRes, photosRes, itemsRes, extraRes] = await Promise.all([
+      const [brandRes, usersRes, prodRes, visitsRes, checksRes, photosRes, itemsRes, extraRes, custRes] = await Promise.all([
         fetch(`${base}/rest/v1/app_branding?id=eq.default&select=*`, { headers }),
         fetch(`${base}/rest/v1/users?select=*&limit=500`, { headers }),
         fetch(`${base}/rest/v1/products?select=*&limit=10000`, { headers }),
@@ -336,7 +357,8 @@ window.DB = (() => {
         fetch(`${base}/rest/v1/shelf_checks?select=*&order=created_at.desc&limit=500`, { headers }),
         fetch(`${base}/rest/v1/field_photos?select=*&order=captured_at.desc&limit=200`, { headers }),
         fetch(`${base}/rest/v1/customer_items?select=*&limit=10000`, { headers }),
-        fetch(`${base}/rest/v1/extra_visit_requests?select=*&order=created_at.desc&limit=300`, { headers })
+        fetch(`${base}/rest/v1/extra_visit_requests?select=*&order=created_at.desc&limit=300`, { headers }),
+        fetch(`${base}/rest/v1/customers?select=customer_code,lat,lng&limit=2000`, { headers })
       ]);
 
       if (brandRes.ok) {
@@ -425,6 +447,18 @@ window.DB = (() => {
           })));
         }
       }
+      if (custRes && custRes.ok) {
+        const custs = await custRes.json();
+        if (Array.isArray(custs) && custs.length > 0) {
+          const pins = getCustomerPins();
+          custs.forEach(c => {
+            if (c.customer_code && c.lat && c.lng) {
+              pins[String(c.customer_code)] = { lat: Number(c.lat), lng: Number(c.lng) };
+            }
+          });
+          save(KEYS.customerPins, pins);
+        }
+      }
       if (extraRes && extraRes.ok) {
         const ex = await extraRes.json();
         if (Array.isArray(ex)) {
@@ -454,7 +488,7 @@ window.DB = (() => {
     KEYS, load, save,
     getCloudConfig, setCloudConfig, isCloudReady,
     getBranding, saveBranding, applyBrandingToDOM,
-    getUsers, saveUsers, upsertUser,
+    getUsers, saveUsers, upsertUser, deleteUser,
     getProducts, saveProducts,
     getRoutes, saveRoutes,
     getCustomerItems, saveCustomerItems,

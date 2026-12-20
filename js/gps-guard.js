@@ -157,6 +157,18 @@ window.GPS_GUARD = (() => {
       const key = String(c.code);
 
       if (dist <= radius) {
+        // Restore any open visit from today in DB if app was reopened while still at customer
+        if (!activeAutoVisits[key]) {
+          const existingOpen = DB.getVisits().find(v =>
+            String(v.repCode) === String(repUser.repCode) &&
+            String(v.customerCode) === key &&
+            v.visitDate === todayIso &&
+            !v.departureTime
+          );
+          if (existingOpen) {
+            activeAutoVisits[key] = existingOpen;
+          }
+        }
         // Inside 150m zone -> auto log arrival if not already active
         if (!activeAutoVisits[key]) {
           const visit = {
@@ -178,17 +190,37 @@ window.GPS_GUARD = (() => {
           activeAutoVisits[key] = visit;
           DB.saveVisit(visit);
           geofenceListeners.forEach(fn => { try { fn('arrive', visit); } catch {} });
+        } else {
+          // Continuously update elapsed duration every minute while rep stays inside 150m zone
+          const visit = activeAutoVisits[key];
+          const elapsedMins = Math.floor((Date.now() - new Date(visit.arrivalTime).getTime()) / 60000);
+          if (elapsedMins > (visit.durationMinutes || 0)) {
+            visit.durationMinutes = elapsedMins;
+            DB.saveVisit(visit);
+          }
         }
-      } else if (activeAutoVisits[key] && dist > radius + 25) {
-        // Left the 150m zone (+25m hysteresis) -> auto log departure & duration
-        const visit = activeAutoVisits[key];
-        const dep = new Date();
-        const mins = Math.max(1, Math.round((dep.getTime() - new Date(visit.arrivalTime).getTime()) / 60000));
-        visit.departureTime = dep.toISOString();
-        visit.durationMinutes = mins;
-        DB.saveVisit(visit);
-        delete activeAutoVisits[key];
-        geofenceListeners.forEach(fn => { try { fn('depart', visit); } catch {} });
+      } else if (dist > radius + 25) {
+        // Restore any open visit from today in DB if rep closed app at customer and moved away
+        if (!activeAutoVisits[key]) {
+          const existingOpen = DB.getVisits().find(v =>
+            String(v.repCode) === String(repUser.repCode) &&
+            String(v.customerCode) === key &&
+            v.visitDate === todayIso &&
+            !v.departureTime
+          );
+          if (existingOpen) activeAutoVisits[key] = existingOpen;
+        }
+        if (activeAutoVisits[key]) {
+          // Left the 150m zone (+25m hysteresis) -> auto log departure & duration
+          const visit = activeAutoVisits[key];
+          const dep = new Date();
+          const mins = Math.max(1, Math.round((dep.getTime() - new Date(visit.arrivalTime).getTime()) / 60000));
+          visit.departureTime = dep.toISOString();
+          visit.durationMinutes = mins;
+          DB.saveVisit(visit);
+          delete activeAutoVisits[key];
+          geofenceListeners.forEach(fn => { try { fn('depart', visit); } catch {} });
+        }
       }
     });
   }

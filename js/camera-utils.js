@@ -71,32 +71,33 @@ window.CAM_UTILS = (() => {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
 
-          // Semi-transparent bottom stamp bar
-          const barH = Math.max(58, Math.round(h * 0.11));
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          // Semi-transparent bottom stamp bar (3 crisp lines: Customer/Rep, Location/GPS, Date/Time)
+          const barH = Math.max(76, Math.round(h * 0.14));
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
           ctx.fillRect(0, h - barH, w, barH);
 
-          const fontSize = Math.max(13, Math.round(barH * 0.28));
+          const fontSize = Math.max(13, Math.round(barH * 0.23));
           ctx.fillStyle = '#ffffff';
           ctx.font = `bold ${fontSize}px Cairo, Segoe UI, sans-serif`;
           ctx.textBaseline = 'top';
 
           const nowStr = new Date().toLocaleString('en-GB', {
             year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit'
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
           });
-          const line1 = `${meta.customerName || 'Field Check'} | ${meta.repName || ''}`;
-          const line2 = `${nowStr}${meta.gps ? ` | GPS: ${meta.gps.lat.toFixed(5)}, ${meta.gps.lng.toFixed(5)}` : ''}`;
+          const locTxt = meta.locationLabel ? `${meta.locationLabel} • ` : '';
+          const gpsTxt = meta.gps ? `GPS: ${meta.gps.lat.toFixed(5)}, ${meta.gps.lng.toFixed(5)}` : '';
+          const repLabel = meta.repName ? `${meta.repName}${meta.repCode ? ` (#${meta.repCode})` : ''}` : '';
+          const line1 = `${meta.customerName || 'Route Plan'}${repLabel ? ` | ${repLabel}` : ''}`;
+          const line2 = `📅 ${nowStr}`;
+          const line3 = `📍 ${locTxt}${gpsTxt}`;
 
           ctx.fillText(line1, 14, h - barH + 8, w - 28);
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = `600 ${Math.max(11, fontSize - 1)}px Segoe UI, sans-serif`;
+          ctx.fillText(line2, 14, h - barH + 12 + fontSize, w - 28);
           ctx.fillStyle = '#93c5fd';
-          ctx.font = `600 ${Math.max(11, fontSize - 2)}px Segoe UI, sans-serif`;
-          ctx.fillText(line2, 14, h - barH + 12 + fontSize, w - 150);
-
-          // Subtle right-side watermark
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-          ctx.textAlign = 'right';
-          ctx.fillText('By Osama Al-Safaani', w - 12, h - 18);
+          ctx.fillText(line3, 14, h - barH + 16 + fontSize * 2, w - 28);
 
           resolve(canvas.toDataURL('image/jpeg', 0.72));
         };

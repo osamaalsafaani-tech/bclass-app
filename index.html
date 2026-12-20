@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c3178" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bclass" />
+  <title>Bclass</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/app.css" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+</head>
+<body class="rep-body">
+  <!-- 1) SPLASH SCREEN -->
+  <div class="gate-screen" id="splashScreen">
+    <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="gate-logo" style="width:96px;height:96px;" />
+    <h1 data-brand-name style="font-size:1.6rem;font-weight:800;">Bclass</h1>
+    <p data-i18n="app_tagline" style="opacity:0.85;font-size:0.88rem;margin-top:4px;"></p>
+    <div class="quiet-signature on-dark" style="position:absolute;bottom:18px;">By Osama Al-Safaani</div>
+  </div>
+
+  <!-- 2) MANDATORY PWA INSTALL GATE (MAX 2 BROWSER OPENS) -->
+  <div class="gate-screen hidden" id="installGate">
+    <button class="lang-btn gate-top-lang" data-lang-toggle data-i18n="lang_toggle">English</button>
+    <div class="gate-card">
+      <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="gate-logo" />
+      <h2 id="installGateTitle" data-i18n="install_title"></h2>
+      <p id="installGateDesc" class="muted" data-i18n="install_subtitle"></p>
+
+      <button class="btn-primary hidden" id="btnInstallAndroid" style="width:100%;margin-top:14px;" data-i18n="install_android_btn"></button>
+
+      <div class="ios-guide-box" id="iosGuideBox">
+        <strong data-i18n="install_ios_title"></strong>
+        <p data-i18n="install_ios_step1"></p>
+        <p data-i18n="install_ios_step2"></p>
+        <p data-i18n="install_ios_step3"></p>
+      </div>
+
+      <div id="browserRemainingPill" class="pill blue" style="margin-bottom:12px;"></div>
+      <button class="btn-ghost" id="btnContinueBrowser" style="width:100%;" data-i18n="install_continue_browser"></button>
+    </div>
+    <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
+  </div>
+
+  <!-- 3) MANDATORY GPS PERMISSION & REAL-TIME LOCK SCREEN -->
+  <div class="gate-screen hidden" id="gpsGate">
+    <button class="lang-btn gate-top-lang" data-lang-toggle data-i18n="lang_toggle">English</button>
+    <div class="gate-card">
+      <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="gate-logo" />
+      <div style="font-size:2.4rem;margin-bottom:6px;">📍</div>
+      <h2 id="gpsGateTitle" data-i18n="gps_gate_title"></h2>
+      <p id="gpsGateDesc" class="muted" style="margin:8px 0 16px;" data-i18n="gps_gate_desc"></p>
+      <div class="pill red hidden" id="gpsMockWarning" style="margin-bottom:12px;" data-i18n="gps_mock_detected"></div>
+      <button class="btn-primary" id="btnEnableGps" style="width:100%;" data-i18n="gps_gate_btn"></button>
+    </div>
+    <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
+  </div>
+
+  <!-- 4) LOGIN SCREEN (USERNAME + PASSWORD) -->
+  <div class="gate-screen hidden" id="loginScreen">
+    <button class="lang-btn gate-top-lang" data-lang-toggle data-i18n="lang_toggle">English</button>
+    <div class="gate-card">
+      <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="gate-logo" />
+      <h2 data-brand-name>Bclass</h2>
+      <p class="muted" style="margin-bottom:16px;" data-i18n="login_subtitle"></p>
+      <form id="loginForm" method="post" action="javascript:void(0)" style="text-align:start;">
+        <div class="form-group">
+          <label for="loginUsername" data-i18n="username_label"></label>
+          <input type="text" id="loginUsername" name="username" class="input-field" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword" data-i18n="password_label"></label>
+          <input type="password" id="loginPassword" name="password" class="input-field" autocomplete="current-password" required />
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;font-weight:600;margin-bottom:10px;cursor:pointer;">
+          <input type="checkbox" id="repRememberMe" checked />
+          <span>تذكرني وحفظ الدخول تلقائياً</span>
+        </label>
+        <div id="loginErrorMsg" class="pill red hidden" style="width:100%;justify-content:center;margin-bottom:10px;" data-i18n="login_error"></div>
+        <button type="submit" class="btn-primary" style="width:100%;" data-i18n="login_btn"></button>
+      </form>
+    </div>
+    <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
+  </div>
+
+  <!-- 5) MAIN AUTHENTICATED APP SHELL -->
+  <div class="app-shell hidden" id="appShell">
+    <header class="rep-header">
+      <div class="header-brand">
+        <img data-brand-logo src="./assets/company-logo.png" alt="Logo" class="header-logo" />
+        <div style="min-width:0;">
+          <div class="header-title" id="headerRepName">Bclass</div>
+          <div class="header-sub">
+            <span id="headerRepCode">#</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-tools">
+        <button class="lang-btn" data-lang-toggle data-i18n="lang_toggle">English</button>
+        <button class="icon-btn" id="btnSyncNow" title="Sync">☁️</button>
+        <button class="icon-btn" id="btnOpenSettings" title="Profile">👤</button>
+      </div>
+    </header>
+
+    <div class="status-strip">
+      <span id="netStatusText"><span class="gps-dot"></span><span data-i18n="online"></span></span>
+      <span id="syncQueueBadge"></span>
+    </div>
+
+    <!-- SCREEN A: HOME (2 MAIN MODULES) -->
+    <section class="screen active" id="screenHome">
+      <div class="home-hero-card">
+        <h2 id="homeWelcomeText" style="font-size:1.1rem;font-weight:800;"></h2>
+        <p class="muted" data-i18n="home_subtitle"></p>
+        <div class="home-progress-row">
+          <span data-i18n="home_today_rate"></span>
+          <strong id="homeTodayPct">0%</strong>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="homeTodayFill" style="width:0%"></div></div>
+      </div>
+
+      <div class="home-tiles">
+        <button class="home-tile" id="btnGoRoute">
+          <div class="tile-icon route">🗺️</div>
+          <div class="tile-text">
+            <h3 data-i18n="home_card_route_title"></h3>
+            <p data-i18n="home_card_route_desc"></p>
+          </div>
+        </button>
+
+        <button class="home-tile" id="btnGoShelf">
+          <div class="tile-icon shelf">💰</div>
+          <div class="tile-text">
+            <h3 data-i18n="home_card_shelf_title"></h3>
+            <p data-i18n="home_card_shelf_desc"></p>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN B: ROUTE PLAN (MONTHLY CALENDAR + 150M GEOFENCE) -->
+    <section class="screen" id="screenRoute">
+      <div class="screen-nav-bar">
+        <button class="btn-ghost" data-go="screenHome">← <span data-i18n="back"></span></button>
+        <h2 data-i18n="route_title"></h2>
+        <button class="btn-secondary" id="btnOpenExtraVisit" style="padding:7px 10px;font-size:0.78rem;" data-i18n="route_extra_btn"></button>
+      </div>
+
+      <div class="calendar-card">
+        <button type="button" class="btn-outline" id="btnToggleCalendar" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;">
+          <span id="selectedDateLabel">📅 —</span>
+          <span id="calChevron">▾</span>
+        </button>
+
+        <div id="calendarCollapseBox" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+          <div class="cal-header">
+            <button class="cal-nav-btn" id="btnCalPrev">‹</button>
+            <div class="cal-month-title" id="calMonthTitle"></div>
+            <button class="cal-nav-btn" id="btnCalNext">›</button>
+          </div>
+          <div class="cal-grid" id="calendarGrid"></div>
+        </div>
+
+        <div class="route-quick-bar">
+          <button class="btn-outline" id="btnRouteToday" style="padding:6px 12px;font-size:0.78rem;" data-i18n="route_today"></button>
+          <button class="btn-ghost" id="btnRouteYesterday" style="padding:6px 12px;font-size:0.78rem;" data-i18n="route_yesterday"></button>
+          <span class="pill green" id="routeCompletionPill" style="margin-inline-start:auto;">0%</span>
+        </div>
+      </div>
+
+      <div id="routeCustomersContainer" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </section>
+
+    <!-- SCREEN C: CUSTOMER PAGE (PHOTOS + MARGIN + STOPPED ITEMS) -->
+    <section class="screen" id="screenCustomer">
+      <div class="screen-nav-bar">
+        <button class="btn-ghost" data-go="screenRoute">← <span data-i18n="back"></span></button>
+        <h2 id="custPageName" style="font-size:0.96rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></h2>
+        <span class="pill green hidden" id="custPageDistPill"></span>
+      </div>
+
+      <div class="sub-tabs">
+        <button class="sub-tab-btn active" data-ctab="camera" data-i18n="cust_tab_camera"></button>
+        <button class="sub-tab-btn" data-ctab="margin" data-i18n="cust_tab_margin"></button>
+        <button class="sub-tab-btn" data-ctab="items" data-i18n="cust_tab_items"></button>
+      </div>
+
+      <!-- Customer Sub-Tab 1: Camera & Notes -->
+      <div class="sub-panel active" id="cpanel-camera">
+        <div class="card-box">
+          <div class="form-group">
+            <label data-i18n="cust_photo_type"></label>
+            <select id="photoCategorySelect" class="input-field">
+              <option value="shelf" data-i18n="cust_photo_shelf"></option>
+              <option value="promo" data-i18n="cust_photo_promo"></option>
+              <option value="comp" data-i18n="cust_photo_comp"></option>
+              <option value="price" data-i18n="cust_photo_price"></option>
+            </select>
+          </div>
+          <div class="form-group">
+            <textarea id="photoNoteInput" class="input-field" rows="3" data-i18n-placeholder="cust_note_placeholder"></textarea>
+          </div>
+          <input type="file" id="custPhotoFile" accept="image/*" capture="environment" class="hidden" />
+          <button class="btn-outline" id="btnCaptureCustPhoto" style="width:100%;" data-i18n="cust_capture_btn"></button>
+          <img id="custPhotoPreview" class="photo-preview hidden" alt="Preview" />
+          <button class="btn-primary" id="btnSaveCustPhoto" style="width:100%;margin-top:10px;" data-i18n="cust_save_photo_btn"></button>
+        </div>
+        <div id="custPhotosGallery" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- Customer Sub-Tab 2: Shortcut to Shelf Calculator for this Customer -->
+      <div class="sub-panel" id="cpanel-margin">
+        <div class="card-box" style="text-align:center;">
+          <p class="muted" style="margin-bottom:12px;" data-i18n="home_card_shelf_desc"></p>
+          <button class="btn-primary" id="btnLaunchCustShelf" style="width:100%;" data-i18n="shelf_title"></button>
+        </div>
+      </div>
+
+      <!-- Customer Sub-Tab 3: Customer Items & Stopped Days -->
+      <div class="sub-panel" id="cpanel-items">
+        <div class="card-box">
+          <input type="text" id="custItemsSearch" class="input-field" data-i18n-placeholder="cust_items_search" style="margin-bottom:10px;" />
+          <div style="overflow-x:auto;">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th data-i18n="cust_col_item"></th>
+                  <th data-i18n="cust_col_last_buy"></th>
+                  <th data-i18n="cust_col_stopped"></th>
+                </tr>
+              </thead>
+              <tbody id="custItemsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-danger" id="btnLeaveCustomer" style="width:100%;margin-top:auto;" data-i18n="cust_leave_btn"></button>
+    </section>
+
+    <!-- SCREEN D: SHELF PRICE & MARGIN CALCULATOR (+15% VAT & 15%–22%) -->
+    <section class="screen" id="screenShelf">
+      <div class="screen-nav-bar">
+        <button class="btn-ghost" id="btnShelfBack">← <span data-i18n="back"></span></button>
+        <h2 data-i18n="shelf_title"></h2>
+        <span class="pill blue" id="shelfActiveCustomerPill"></span>
+      </div>
+
+      <div class="card-box">
+        <div id="barcodeReader" class="hidden" style="border-radius:12px;overflow:hidden;margin-bottom:8px;"></div>
+        <button class="btn-danger hidden" id="btnStopBarcode" style="width:100%;margin-bottom:8px;" data-i18n="close"></button>
+        <button class="btn-primary" id="btnStartBarcode" style="width:100%;margin-bottom:10px;" data-i18n="shelf_scan_btn"></button>
+        <div class="search-wrap">
+          <input type="text" id="shelfSearchInput" class="input-field" data-i18n-placeholder="shelf_search_placeholder" autocomplete="off" />
+          <div class="search-dropdown hidden" id="shelfSearchDropdown"></div>
+        </div>
+      </div>
+
+      <div class="card-box hidden" id="shelfCalcCard">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <span class="pill blue" id="shelfPackingNote"></span>
+            <h3 id="shelfItemName" style="font-size:1rem;font-weight:800;margin-top:4px;">—</h3>
+            <div class="muted" id="shelfItemSub"></div>
+          </div>
+          <span class="mono muted" id="shelfItemSku" style="font-size:0.74rem;"></span>
+        </div>
+
+        <div class="unit-switch">
+          <button type="button" class="unit-opt active" id="btnUnitPiece">
+            <div style="font-size:0.76rem;" data-i18n="shelf_unit_piece"></div>
+            <strong id="dispOurPiece">0.00</strong>
+          </button>
+          <button type="button" class="unit-opt" id="btnUnitCarton">
+            <div style="font-size:0.76rem;" data-i18n="shelf_unit_carton"></div>
+            <strong id="dispOurCarton">0.00</strong>
+          </button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.8rem;">
+          <div style="background:var(--surface-2);padding:8px;border-radius:10px;border:1px solid var(--border);">
+            <div class="muted" data-i18n="shelf_our_price"></div>
+            <strong id="dispOurPriceExcl">—</strong>
+          </div>
+          <div style="background:var(--surface-2);padding:8px;border-radius:10px;border:1px solid var(--border);">
+            <div class="muted" data-i18n="shelf_cost_vat"></div>
+            <strong id="dispCostWithVat" style="color:var(--primary);">—</strong>
+          </div>
+        </div>
+
+        <!-- Suggested Final Selling Price (15% - 22%) -->
+        <div class="suggested-box">
+          <div style="font-size:0.8rem;font-weight:800;text-align:center;" data-i18n="shelf_suggested_range"></div>
+          <div class="suggested-grid">
+            <div class="suggested-cell">
+              <span data-i18n="shelf_min_15"></span>
+              <strong id="dispSuggestedMin">—</strong>
+            </div>
+            <div class="suggested-cell">
+              <span data-i18n="shelf_max_22"></span>
+              <strong id="dispSuggestedMax">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Actual Shelf Price Input -->
+        <div class="form-group">
+          <label for="actualShelfPriceInput" data-i18n="shelf_actual_label"></label>
+          <input type="number" id="actualShelfPriceInput" class="input-field" inputmode="decimal" step="0.25" min="0" placeholder="0.00" style="font-size:1.3rem;font-weight:800;text-align:center;" />
+        </div>
+
+        <div class="shelf-result-box" id="shelfResultBox">
+          <div id="shelfStatusMsg" style="font-weight:800;font-size:0.84rem;text-align:center;">—</div>
+          <div class="metrics-2">
+            <div class="m-box">
+              <div class="muted" data-i18n="shelf_actual_margin"></div>
+              <strong id="dispActualMargin">—%</strong>
+            </div>
+            <div class="m-box">
+              <div class="muted" data-i18n="shelf_actual_profit"></div>
+              <strong id="dispActualProfit">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <input type="file" id="shelfPhotoFile" accept="image/*" capture="environment" class="hidden" />
+        <button type="button" class="btn-ghost" id="btnAttachShelfPhoto" style="width:100%;margin-top:10px;" data-i18n="shelf_capture_price_photo"></button>
+        <img id="shelfPhotoPreview" class="photo-preview hidden" alt="Shelf Price" />
+        <button type="button" class="btn-primary" id="btnLogShelfCheck" style="width:100%;margin-top:10px;" disabled data-i18n="shelf_log_btn"></button>
+      </div>
+    </section>
+
+    <footer class="quiet-signature">By Osama Al-Safaani</footer>
+  </div>
+
+  <!-- MODAL: EXTRA VISIT REQUEST (REQUIRES ADMIN APPROVAL) -->
+  <div class="modal-backdrop hidden" id="extraVisitModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="route_extra_title"></h3>
+        <button class="modal-close" data-close-modal="extraVisitModal">✕</button>
+      </div>
+      <div class="form-group">
+        <label data-i18n="route_extra_select"></label>
+        <select id="extraCustomerSelect" class="input-field"></select>
+      </div>
+      <div class="form-group">
+        <input type="text" id="extraVisitReason" class="input-field" placeholder="ملاحظة / سبب الزيارة (اختياري)" />
+      </div>
+      <button class="btn-primary" id="btnConfirmExtraVisit" style="width:100%;">إرسال طلب الزيارة الإضافية</button>
+      <div id="myExtraRequestsList" style="margin-top:12px;display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROFILE & CHANGE PASSWORD -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsUserTitle"></h3>
+        <button class="modal-close" data-close-modal="settingsModal">✕</button>
+      </div>
+      <form id="changePassForm">
+        <div class="form-group">
+          <label data-i18n="old_password"></label>
+          <input type="password" id="oldPassInput" class="input-field" required />
+        </div>
+        <div class="form-group">
+          <label data-i18n="new_password"></label>
+          <input type="password" id="newPassInput" class="input-field" required />
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;" data-i18n="change_password"></button>
+      </form>
+      <hr style="margin:14px 0;border:none;border-top:1px solid var(--border);" />
+      <button class="btn-danger" id="btnRepLogout" style="width:100%;" data-i18n="logout"></button>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="./products-data.js"></script>
+  <script src="./routes-data.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/i18n.js"></script>
+  <script src="./js/db-offline.js"></script>
+  <script src="./js/gps-guard.js"></script>
+  <script src="./js/native-bg-gps.js"></script>
+  <script src="./js/camera-utils.js"></script>
+  <script src="./js/rep-app.js"></script>
+</body>
+</html>

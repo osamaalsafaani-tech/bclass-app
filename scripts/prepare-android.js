@@ -1,0 +1,88 @@
+// Prepares www/ bundle for Capacitor and patches AndroidManifest.xml with Background GPS + Camera permissions
+const fs = require('fs');
+const path = require('path');
+
+const mode = process.argv[2] || 'www';
+const root = process.cwd();
+const wwwDir = path.join(root, 'www');
+
+function copyRecursive(src, dest) {
+  if (!fs.existsSync(src)) return;
+  const stat = fs.statSync(src);
+  if (stat.isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const item of fs.readdirSync(src)) {
+      copyRecursive(path.join(src, item), path.join(dest, item));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+}
+
+if (mode === 'www') {
+  fs.rmSync(wwwDir, { recursive: true, force: true });
+  fs.mkdirSync(wwwDir, { recursive: true });
+
+  const filesToCopy = [
+    'index.html',
+    'admin.html',
+    'manifest.json',
+    'sw.js',
+    'products-data.js',
+    'routes-data.js'
+  ];
+  const dirsToCopy = ['assets', 'css', 'i18n', 'js'];
+
+  filesToCopy.forEach(f => {
+    if (fs.existsSync(path.join(root, f))) {
+      fs.copyFileSync(path.join(root, f), path.join(wwwDir, f));
+    }
+  });
+  dirsToCopy.forEach(d => copyRecursive(path.join(root, d), path.join(wwwDir, d)));
+  console.log('Prepared www/ successfully!');
+}
+
+if (mode === 'patch') {
+  const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+  if (fs.existsSync(manifestPath)) {
+    let xml = fs.readFileSync(manifestPath, 'utf8');
+    const perms = [
+      'android.permission.INTERNET',
+      'android.permission.CAMERA',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.WAKE_LOCK'
+    ];
+    const missing = perms
+      .filter(p => !xml.includes(p))
+      .map(p => `    <uses-permission android:name="${p}" />`)
+      .join('\n');
+
+    if (missing) {
+      xml = xml.replace('<application', `${missing}\n\n    <application`);
+      fs.writeFileSync(manifestPath, xml, 'utf8');
+      console.log('Patched AndroidManifest.xml with Background Location & Camera permissions!');
+    }
+  }
+
+  // Copy official company logo PNG as Android app launcher icons
+  const srcIcon = path.join(root, 'assets', 'icon-512.png');
+  const resDir = path.join(root, 'android', 'app', 'src', 'main', 'res');
+  if (fs.existsSync(srcIcon) && fs.existsSync(resDir)) {
+    for (const dir of fs.readdirSync(resDir)) {
+      if (dir.startsWith('mipmap-')) {
+        const mipDir = path.join(resDir, dir);
+        ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'].forEach(iconName => {
+          const target = path.join(mipDir, iconName);
+          if (fs.existsSync(target)) fs.copyFileSync(srcIcon, target);
+        });
+      }
+    }
+    console.log('Applied official company logo to Android launcher icons!');
+  }
+}

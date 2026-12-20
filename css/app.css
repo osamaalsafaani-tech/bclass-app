@@ -1,0 +1,534 @@
+/* ==================== SALES REP MOBILE PWA STYLES ==================== */
+body.rep-body {
+  min-height: 100dvh;
+  background: #e2e8f0;
+  display: flex;
+  justify-content: center;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 500px;
+  min-height: 100dvh;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-shadow: 0 0 40px rgba(15, 23, 42, 0.14);
+}
+
+/* Fullscreen Gates (Splash, Install, GPS Lock, Login) */
+.gate-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: linear-gradient(155deg, #0f172a 0%, var(--primary) 100%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 24px;
+  padding: 24px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+  text-align: center;
+}
+
+.gate-logo {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  border-radius: 18px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.gate-card h2 { font-size: 1.22rem; font-weight: 800; margin-bottom: 6px; }
+
+.ios-guide-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin: 14px 0;
+  text-align: start;
+  font-size: 0.82rem;
+}
+
+.ios-guide-box strong { display: block; margin-bottom: 6px; color: var(--primary); }
+.ios-guide-box p { margin-bottom: 4px; color: var(--text); }
+
+.gate-top-lang {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 16px;
+}
+
+/* Top App Header */
+.rep-header {
+  background: linear-gradient(135deg, var(--primary), #1d4ed8);
+  color: #fff;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.header-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.14);
+  padding: 2px;
+}
+
+.header-title { font-weight: 800; font-size: 0.96rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-sub { font-size: 0.72rem; opacity: 0.85; display: flex; align-items: center; gap: 6px; }
+
+.header-tools { display: flex; align-items: center; gap: 6px; }
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* Status Strip (Offline / GPS) */
+.status-strip {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 5px 14px;
+  font-size: 0.74rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gps-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  margin-inline-end: 5px;
+}
+
+/* Screens */
+.screen { display: none; flex: 1; padding: 14px; flex-direction: column; gap: 12px; }
+.screen.active { display: flex; }
+
+.screen-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.screen-nav-bar h2 { font-size: 1.08rem; font-weight: 800; }
+
+/* Home Screen Two Main Cards */
+.home-hero-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.home-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.progress-track {
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--secondary);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.home-tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.home-tile {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 20px 18px;
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.home-tile:active { transform: scale(0.98); }
+.home-tile:hover { border-color: var(--primary); }
+
+.tile-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  flex-shrink: 0;
+}
+
+.tile-icon.route { background: var(--primary-soft); }
+.tile-icon.shelf { background: var(--secondary-soft); }
+
+.tile-text h3 { font-size: 1.12rem; font-weight: 800; margin-bottom: 3px; color: var(--text); }
+.tile-text p { font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
+
+/* Monthly Calendar Widget */
+.calendar-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.cal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cal-month-title { font-weight: 800; font-size: 0.96rem; }
+
+.cal-nav-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+
+.cal-dow {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+.cal-day {
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 6px 2px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+}
+
+.cal-day.empty { background: transparent; cursor: default; }
+.cal-day.has-route::after {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--secondary);
+  margin: 2px auto 0;
+}
+.cal-day.selected {
+  background: var(--primary);
+  color: #fff;
+}
+.cal-day.selected::after { background: #fff; }
+.cal-day.today { border-color: var(--primary); }
+
+.route-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* Route Customer Cards */
+.route-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 13px;
+  box-shadow: var(--shadow-sm);
+}
+
+.route-card.inside { border-color: var(--secondary); background: var(--green-bg); }
+.route-card.visited { border-color: var(--green-border); }
+
+.route-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.route-cust-title { font-weight: 800; font-size: 0.94rem; }
+.route-cust-sub { font-size: 0.78rem; color: var(--muted); }
+
+.route-card-btns {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 8px;
+}
+
+/* Customer Detail Page */
+.sub-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--surface);
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+
+.sub-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 8px 4px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sub-tab-btn.active { background: var(--primary); color: #fff; }
+
+.sub-panel { display: none; flex-direction: column; gap: 10px; }
+.sub-panel.active { display: flex; }
+
+.card-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.photo-preview {
+  width: 100%;
+  border-radius: 12px;
+  margin-top: 8px;
+  max-height: 260px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.items-table th, .items-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+.items-table th { background: var(--surface-2); color: var(--muted); font-weight: 700; }
+
+/* Shelf Price Calculator */
+.search-wrap { position: relative; }
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline: 0;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  z-index: 60;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.dropdown-row {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+}
+.dropdown-row:hover { background: var(--primary-soft); }
+
+.unit-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.unit-opt {
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 9px;
+  cursor: pointer;
+  text-align: center;
+}
+.unit-opt.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+
+.suggested-box {
+  background: linear-gradient(135deg, var(--primary-soft), var(--secondary-soft));
+  border: 1.5px solid rgba(30, 58, 138, 0.22);
+  border-radius: 14px;
+  padding: 12px;
+  margin: 10px 0;
+}
+
+.suggested-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.suggested-cell {
+  background: #fff;
+  border-radius: 11px;
+  padding: 10px 8px;
+  text-align: center;
+  border: 1px solid var(--border);
+}
+
+.suggested-cell span { display: block; font-size: 0.74rem; color: var(--muted); }
+.suggested-cell strong { font-size: 1.25rem; font-weight: 800; color: var(--primary); }
+
+.shelf-result-box {
+  border-radius: 14px;
+  padding: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  margin-top: 10px;
+}
+.shelf-result-box.green { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+.shelf-result-box.yellow { background: var(--yellow-bg); border-color: var(--yellow-border); color: var(--yellow); }
+.shelf-result-box.red { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+
+.metrics-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+  text-align: center;
+}
+.metrics-2 .m-box {
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 10px;
+  padding: 8px;
+}
+.metrics-2 strong { font-size: 1.35rem; font-weight: 800; }
+
+/* Real-time In-App Approval / Rejection Notification Banner */
+.inapp-alert {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 460px;
+  z-index: 600;
+  border-radius: 16px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.28);
+  animation: slideDownAlert 0.25s ease-out;
+}
+
+.inapp-alert.green {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.inapp-alert.red {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.inapp-alert-text strong { display: block; font-size: 0.92rem; margin-bottom: 2px; }
+.inapp-alert-text div { font-size: 0.82rem; opacity: 0.95; }
+
+.inapp-alert-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@keyframes slideDownAlert {
+  from { opacity: 0; transform: translate(-50%, -18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}

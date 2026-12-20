@@ -1,0 +1,18 @@
+{
+  "name": "bclass-field-sales",
+  "version": "1.0.0",
+  "description": "Bclass Native Android Field Sales App with Background 150m Geofencing",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-android.js www",
+    "patch:android": "node scripts/prepare-android.js patch",
+    "cap:sync": "npm run prepare:www && npx cap sync android && npm run patch:android"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.2.26",
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

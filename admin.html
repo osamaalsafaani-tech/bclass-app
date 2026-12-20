@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحكم الإدارة | Bclass</title>
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/admin.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+</head>
+<body class="admin-body">
+  <!-- EXECUTIVE ADMIN LOGIN -->
+  <div class="admin-login-wrap" id="adminLoginGate">
+    <button class="lang-btn admin-top-lang" data-lang-toggle data-i18n="lang_toggle">English</button>
+    <div class="admin-login-box">
+      <div class="admin-login-head">
+        <img data-brand-logo src="./assets/company-logo.png" alt="Logo" />
+        <div>
+          <h2 data-i18n="admin_title">لوحة تحكم الإدارة</h2>
+          <p class="muted" data-i18n="admin_login_desc"></p>
+        </div>
+      </div>
+
+      <form id="adminLoginForm" method="post" action="javascript:void(0)">
+        <div class="form-group">
+          <label for="admUser" data-i18n="col_username"></label>
+          <input type="text" id="admUser" name="username" class="input-field" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label for="admPass" data-i18n="password_label"></label>
+          <input type="password" id="admPass" name="password" class="input-field" autocomplete="current-password" placeholder="••••" required />
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;margin-bottom:12px;cursor:pointer;">
+          <input type="checkbox" id="admRememberMe" checked />
+          <span>تذكرني وحفظ الدخول على هذا الجهاز</span>
+        </label>
+        <div id="admLoginErr" class="pill red hidden" style="width:100%;justify-content:center;margin-bottom:10px;" data-i18n="login_error"></div>
+        <button type="submit" class="btn-primary" style="width:100%;" data-i18n="login_btn"></button>
+      </form>
+
+      <div style="text-align:center;margin-top:14px;">
+        <a href="index.html" class="muted" style="text-decoration:none;" data-i18n="admin_open_rep"></a>
+      </div>
+    </div>
+    <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
+  </div>
+
+  <!-- EXECUTIVE 2-COLUMN ADMIN DASHBOARD -->
+  <div class="admin-shell hidden" id="adminWorkspace">
+    <aside class="admin-sidebar">
+      <div class="sidebar-brand">
+        <img data-brand-logo src="./assets/company-logo.png" alt="Logo" />
+        <div>
+          <h1 data-brand-name>Bclass</h1>
+          <span id="sidebarRoleBadge" data-i18n="admin_title">لوحة تحكم الإدارة</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="admin-tab-btn active" data-atab="overview" data-i18n="admin_nav_overview"></button>
+        <button class="admin-tab-btn" id="navBtnBranding" data-atab="branding" data-i18n="admin_nav_branding"></button>
+        <button class="admin-tab-btn" data-atab="users" data-i18n="admin_nav_users"></button>
+        <button class="admin-tab-btn" data-atab="uploads" data-i18n="admin_nav_uploads"></button>
+        <button class="admin-tab-btn" data-atab="visits" style="display:flex;justify-content:space-between;align-items:center;">
+          <span data-i18n="admin_nav_visits"></span>
+          <span class="nav-badge hidden" id="sidebarPendingBadge">0</span>
+        </button>
+        <button class="admin-tab-btn" data-atab="shelf" data-i18n="admin_nav_shelf"></button>
+        <button class="admin-tab-btn" data-atab="photos" data-i18n="admin_nav_photos"></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="btn-ghost" style="text-align:center;text-decoration:none;background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.2);" data-i18n="admin_open_rep"></a>
+        <button class="btn-danger" id="btnAdminLogout" data-i18n="logout"></button>
+        <div class="quiet-signature on-dark" style="padding:4px 0 0;">By Osama Al-Safaani</div>
+      </div>
+    </aside>
+
+    <div class="admin-content-col">
+      <header class="admin-header">
+        <div>
+          <div class="admin-header-title" id="adminSectionTitle" data-i18n="admin_nav_overview"></div>
+          <div class="muted" data-i18n="admin_subtitle"></div>
+        </div>
+        <div class="admin-header-actions">
+          <span class="pill blue" id="cloudPill"></span>
+          <button class="lang-btn light" data-lang-toggle data-i18n="lang_toggle">English</button>
+        </div>
+      </header>
+
+      <main class="admin-main">
+        <!-- 1. OVERVIEW -->
+        <section class="admin-section active" id="asec-overview">
+          <!-- Live Pending Extra Visit Alert Card -->
+          <div class="panel-card hidden" id="overviewPendingAlert" style="border:2px solid var(--yellow-border);background:var(--yellow-bg);">
+            <div class="panel-head" style="margin-bottom:0;">
+              <div>
+                <h2 style="color:var(--yellow);">🔔 طلبات زيارات إضافية بانتظار موافقتك (<span id="overviewPendingNum">0</span>)</h2>
+                <p class="muted">اضغط لمراجعة الطلبات والموافقة أو الرفض فوراً</p>
+              </div>
+              <button class="btn-primary" id="btnJumpToPending">مراجعة الطلبات الآن ←</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="lbl" data-i18n="admin_kpi_reps"></div><div class="val" id="kpiReps">0</div></div>
+            <div class="kpi-box"><div class="lbl" data-i18n="admin_kpi_products"></div><div class="val" id="kpiProducts">0</div></div>
+            <div class="kpi-box"><div class="lbl" data-i18n="admin_kpi_visits"></div><div class="val" id="kpiVisits">0</div></div>
+            <div class="kpi-box"><div class="lbl" data-i18n="admin_kpi_shelf"></div><div class="val" id="kpiShelfChecks">0</div></div>
+            <div class="kpi-box"><div class="lbl" data-i18n="admin_kpi_photos"></div><div class="val" id="kpiPhotos">0</div></div>
+          </div>
+
+          <div class="panel-card hidden" id="supOwnEmailCard">
+            <div class="panel-head"><h2>📧 إيميل استلام تقرير فريقك اليومي (6:00 مساءً عدا الجمعة)</h2></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input type="email" id="supOwnEmailInput" class="input-field" style="flex:1;min-width:240px;" dir="ltr" placeholder="supervisor@optcl.net" />
+              <button class="btn-primary" id="btnSaveSupOwnEmail">حفظ الإيميل ✓</button>
+            </div>
+          </div>
+
+          <div class="panel-card" id="cloudConfigCard">
+            <div class="panel-head"><h2 data-i18n="admin_cloud_title"></h2></div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label data-i18n="admin_cloud_url"></label>
+                <input type="url" id="admCloudUrl" class="input-field" placeholder="https://xxxxx.supabase.co" dir="ltr" />
+              </div>
+              <div class="form-group">
+                <label data-i18n="admin_cloud_key"></label>
+                <input type="password" id="admCloudKey" class="input-field" placeholder="eyJhbGciOi..." dir="ltr" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnSaveCloud" data-i18n="admin_cloud_save"></button>
+              <button class="btn-outline" id="btnPullCloud" data-i18n="admin_cloud_pull"></button>
+              <button class="btn-secondary" id="btnFlushCloud" data-i18n="admin_cloud_push"></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. BRANDING & LOGO -->
+        <section class="admin-section" id="asec-branding">
+          <div class="panel-card">
+            <div class="panel-head"><h2 data-i18n="admin_nav_branding"></h2></div>
+            <div class="grid-2">
+              <div>
+                <div class="form-group">
+                  <label data-i18n="admin_company_name"></label>
+                  <input type="text" id="brandNameInput" class="input-field" />
+                </div>
+                <div class="form-group">
+                  <label data-i18n="admin_logo_upload"></label>
+                  <input type="file" id="brandLogoFile" accept="image/png,image/svg+xml,image/jpeg" class="input-field" />
+                </div>
+                <div style="display:flex;align-items:center;gap:14px;margin-top:8px;">
+                  <img data-brand-logo src="./assets/company-logo.png" alt="Logo Preview" style="width:74px;height:74px;border-radius:14px;border:1px solid var(--border);object-fit:contain;" />
+                  <span class="muted" data-i18n="admin_logo_hint"></span>
+                </div>
+              </div>
+              <div>
+                <div class="grid-2">
+                  <div class="form-group">
+                    <label data-i18n="admin_primary_color"></label>
+                    <input type="color" id="brandPrimaryInput" class="input-field" style="height:44px;padding:4px;" />
+                  </div>
+                  <div class="form-group">
+                    <label data-i18n="admin_secondary_color"></label>
+                    <input type="color" id="brandSecondaryInput" class="input-field" style="height:44px;padding:4px;" />
+                  </div>
+                </div>
+                <div class="grid-3">
+                  <div class="form-group"><label data-i18n="admin_geofence_lbl"></label><input type="number" id="brandGeoInput" class="input-field" value="150" /></div>
+                  <div class="form-group"><label data-i18n="admin_vat_lbl"></label><input type="number" id="brandVatInput" class="input-field" value="15" /></div>
+                  <div class="form-group"><label data-i18n="admin_margin_range_lbl"></label>
+                    <div style="display:flex;gap:6px;">
+                      <input type="number" id="brandMinM" class="input-field" value="15" />
+                      <input type="number" id="brandMaxM" class="input-field" value="20" />
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>📧 إيميلات الإدارة والمشرفين (افصل بينها بفاصلة , أو /)</label>
+                  <input type="text" id="brandSupEmail" class="input-field" placeholder="email1@optcl.net, email2@optcl.net" dir="ltr" />
+                </div>
+                <button class="btn-primary" id="btnSaveBranding" style="width:100%;" data-i18n="admin_save_branding"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. USERS & BROWSER OPEN COUNTER -->
+        <section class="admin-section" id="asec-users">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2 data-i18n="admin_nav_users"></h2>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn-secondary hidden" id="btnOpenAddSupervisor">🛡️ + إضافة مشرف جديد</button>
+                <button class="btn-primary" id="btnOpenAddUser" data-i18n="admin_add_user"></button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_username"></th>
+                    <th data-i18n="col_rep_code"></th>
+                    <th data-i18n="col_fullname"></th>
+                    <th data-i18n="col_role"></th>
+                    <th>المشرف المسؤول</th>
+                    <th data-i18n="col_status"></th>
+                    <th data-i18n="col_browser_opens"></th>
+                    <th data-i18n="col_actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. EXCEL UPLOADS -->
+        <section class="admin-section" id="asec-uploads">
+          <div class="grid-3">
+            <div class="panel-card">
+              <div class="upload-box">
+                <div style="font-size:2.2rem;">📦</div>
+                <h3 data-i18n="admin_up_prod_title"></h3>
+                <p class="muted" data-i18n="admin_up_prod_desc"></p>
+                <input type="file" id="upProductsFile" accept=".xlsx,.xls,.csv" class="hidden" />
+                <button class="btn-primary" id="btnUpProducts" data-i18n="admin_up_prod_btn"></button>
+                <div id="upProductsStatus" class="muted"></div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="upload-box">
+                <div style="font-size:2.2rem;">🗺️</div>
+                <h3 data-i18n="admin_up_route_title"></h3>
+                <p class="muted" data-i18n="admin_up_route_desc"></p>
+                <input type="file" id="upRoutesFile" accept=".xlsx,.xls" class="hidden" />
+                <button class="btn-primary" id="btnUpRoutes" data-i18n="admin_up_route_btn"></button>
+                <div id="upRoutesStatus" class="muted"></div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="upload-box">
+                <div style="font-size:2.2rem;">📊</div>
+                <h3 data-i18n="admin_up_items_title"></h3>
+                <p class="muted" data-i18n="admin_up_items_desc"></p>
+                <input type="file" id="upCustItemsFile" accept=".xlsx,.xls,.csv" class="hidden" />
+                <button class="btn-primary" id="btnUpCustItems" data-i18n="admin_up_items_btn"></button>
+                <button class="btn-ghost" id="btnDlCustItemsTpl" data-i18n="admin_dl_tpl"></button>
+                <div id="upCustItemsStatus" class="muted"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. VISITS REPORT & EXTRA VISIT APPROVALS -->
+        <section class="admin-section" id="asec-visits">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2>✋ طلبات الزيارات الإضافية (بانتظار موافقة الإدارة)</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-ghost" id="btnRefreshExtraReqs" style="padding:5px 10px;font-size:0.78rem;">↻ تحديث الآن</button>
+                <span class="pill yellow" id="pendingExtraCount">0</span>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_date"></th>
+                    <th data-i18n="col_rep"></th>
+                    <th data-i18n="col_customer"></th>
+                    <th>السبب / الملاحظة</th>
+                    <th data-i18n="col_status"></th>
+                    <th data-i18n="col_actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminExtraReqBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Scheduled Visits for Today / Selected Date (Live Route Tracker for Supervisor) -->
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h2>📅 خط سير اليوم — الزيارات المفترض تنفيذها</h2>
+                <p class="muted" id="schedSummarySub">عرض جميع العملاء المجدولين وحالة كل زيارة لحظياً</p>
+              </div>
+              <span class="pill blue" id="schedProgressPill">0 / 0 (0%)</span>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th data-i18n="col_rep"></th>
+                    <th>رقم العميل</th>
+                    <th data-i18n="col_customer"></th>
+                    <th>الحي / الشارع</th>
+                    <th data-i18n="col_arrival"></th>
+                    <th data-i18n="col_duration"></th>
+                    <th>حالة الزيارة</th>
+                    <th data-i18n="col_map"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminScheduledTodayBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2 data-i18n="admin_nav_visits"></h2>
+              <div class="filters-row">
+                <input type="date" id="fltVisitDate" class="input-field" style="width:auto;" />
+                <select id="fltVisitRep" class="input-field" style="width:auto;"></select>
+                <select id="fltVisitType" class="input-field" style="width:auto;">
+                  <option value="ALL" data-i18n="admin_all"></option>
+                  <option value="scheduled" data-i18n="admin_scheduled"></option>
+                  <option value="extra" data-i18n="admin_extra"></option>
+                </select>
+                  <button class="btn-secondary" id="btnExportVisits" data-i18n="admin_export_excel"></button>
+                  <button class="btn-primary" id="btnSendDailyEmailNow">📧 إرسال تقرير 6:00م الآن</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_date"></th>
+                    <th data-i18n="col_rep"></th>
+                    <th data-i18n="col_customer"></th>
+                    <th data-i18n="col_type"></th>
+                    <th data-i18n="col_arrival"></th>
+                    <th data-i18n="col_departure"></th>
+                    <th data-i18n="col_duration"></th>
+                    <th data-i18n="col_distance"></th>
+                    <th data-i18n="col_map"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminVisitsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. SHELF PRICE REPORT -->
+        <section class="admin-section" id="asec-shelf">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2 data-i18n="admin_nav_shelf"></h2>
+              <div class="filters-row">
+                <select id="fltShelfRep" class="input-field" style="width:auto;"></select>
+                <button class="btn-secondary" id="btnExportShelf" data-i18n="admin_export_excel"></button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_time"></th>
+                    <th data-i18n="col_rep"></th>
+                    <th data-i18n="col_customer"></th>
+                    <th data-i18n="col_item"></th>
+                    <th data-i18n="col_packing"></th>
+                    <th data-i18n="col_cost_vat"></th>
+                    <th data-i18n="col_shelf_price"></th>
+                    <th data-i18n="col_suggested"></th>
+                    <th data-i18n="col_margin"></th>
+                    <th data-i18n="col_photo"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminShelfBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. FIELD PHOTOS -->
+        <section class="admin-section" id="asec-photos">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2 data-i18n="admin_nav_photos"></h2>
+              <div class="filters-row">
+                <select id="fltPhotoRep" class="input-field" style="width:auto;"></select>
+                <select id="fltPhotoCat" class="input-field" style="width:auto;">
+                  <option value="ALL" data-i18n="admin_all"></option>
+                  <option value="shelf" data-i18n="cust_photo_shelf"></option>
+                  <option value="promo" data-i18n="cust_photo_promo"></option>
+                  <option value="comp" data-i18n="cust_photo_comp"></option>
+                  <option value="price" data-i18n="cust_photo_price"></option>
+                </select>
+              </div>
+            </div>
+            <div class="photos-grid" id="adminPhotosGrid"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="quiet-signature">By Osama Al-Safaani</footer>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD USER -->
+  <div class="modal-backdrop hidden" id="userModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="admin_add_user"></h3>
+        <button class="modal-close" id="btnCloseUserModal">✕</button>
+      </div>
+      <form id="userForm">
+        <div class="form-group">
+          <label data-i18n="col_username"></label>
+          <input type="email" name="username" class="input-field" placeholder="name@company.com" dir="ltr" required />
+        </div>
+        <div class="form-group"><label data-i18n="password_label"></label><input type="text" name="password" class="input-field" required /></div>
+        <div class="form-group"><label data-i18n="col_rep_code"></label><input type="text" name="repCode" class="input-field" placeholder="مثال: 1749" required /></div>
+        <div class="form-group"><label data-i18n="col_fullname"></label><input type="text" name="fullName" class="input-field" required /></div>
+        <div class="form-group" id="userRoleGroup">
+          <label data-i18n="col_role"></label>
+          <select name="role" id="userRoleSelect" class="input-field">
+            <option value="rep">مندوب مبيعات (Sales Rep)</option>
+            <option value="supervisor">مشرف (Supervisor Admin)</option>
+          </select>
+        </div>
+        <div class="form-group" id="userSupervisorGroup">
+          <label>المشرف المسؤول عن هذا المندوب</label>
+          <select name="supervisorUsername" id="userSupervisorSelect" class="input-field"></select>
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;" data-i18n="save"></button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="./products-data.js"></script>
+  <script src="./routes-data.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/i18n.js"></script>
+  <script src="./js/db-offline.js"></script>
+  <script src="./js/admin-app.js"></script>
+</body>
+</html>

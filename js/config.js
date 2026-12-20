@@ -1,5 +1,7 @@
 // Bclass Global Configuration & Default Seed Accounts
 window.BCLASS_CONFIG = {
+  appVersion: 2,
+  versionCheckUrl: "https://bclass-app.pages.dev/version.json",
   supabaseUrl: "https://pjqhgwkvetfjpahxfxvq.supabase.co",
   supabaseAnonKey: "sb_publishable_-Kqk6vwEfTw5aQil1-glaQ_B_O7jiAl",
   defaultBranding: {

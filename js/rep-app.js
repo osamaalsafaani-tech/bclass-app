@@ -3,6 +3,41 @@
   await I18N.init();
   DB.applyBrandingToDOM();
 
+  // ==================== MANDATORY APP UPDATE GATE (version.json) ====================
+  async function checkMandatoryUpdate() {
+    if (!navigator.onLine) return false;
+    const cfg = window.BCLASS_CONFIG || {};
+    const localVer = Number(cfg.appVersion || 1);
+    const url = cfg.versionCheckUrl || 'https://bclass-app.pages.dev/version.json';
+    try {
+      const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return false;
+      const info = await res.json();
+      if (info && Number(info.minVersion || 0) > localVer) {
+        const msgEl = document.getElementById('forceUpdateMsg');
+        const linkEl = document.getElementById('btnForceUpdateLink');
+        if (msgEl) msgEl.textContent = I18N.getLang() === 'en' ? (info.messageEn || msgEl.textContent) : (info.messageAr || msgEl.textContent);
+        if (linkEl && info.apkUrl) linkEl.href = info.apkUrl;
+        document.getElementById('forceUpdateGate')?.classList.remove('hidden');
+        return true;
+      } else {
+        document.getElementById('forceUpdateGate')?.classList.add('hidden');
+      }
+    } catch {}
+    return false;
+  }
+
+  document.getElementById('btnRetryVersionCheck')?.addEventListener('click', () => {
+    checkMandatoryUpdate().then(blocked => {
+      if (!blocked) location.reload();
+    });
+  });
+
+  checkMandatoryUpdate();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkMandatoryUpdate();
+  });
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

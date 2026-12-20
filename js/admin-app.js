@@ -228,12 +228,28 @@
     }
   });
 
+  function setExtraReqExpanded(expand) {
+    const wrap = document.getElementById('extraReqBodyWrap');
+    const chev = document.getElementById('extraReqChevron');
+    if (!wrap) return;
+    wrap.classList.toggle('hidden', !expand);
+    if (chev) chev.textContent = expand ? '▲' : '▼';
+  }
+
+  document.getElementById('extraReqHeaderToggle')?.addEventListener('click', () => {
+    const wrap = document.getElementById('extraReqBodyWrap');
+    if (!wrap) return;
+    setExtraReqExpanded(wrap.classList.contains('hidden'));
+  });
+
   document.getElementById('btnJumpToPending').addEventListener('click', () => {
     const visitsBtn = document.querySelector('[data-atab="visits"]');
     if (visitsBtn) visitsBtn.click();
+    setExtraReqExpanded(true);
   });
 
-  document.getElementById('btnRefreshExtraReqs').addEventListener('click', async () => {
+  document.getElementById('btnRefreshExtraReqs').addEventListener('click', async (e) => {
+    e.stopPropagation();
     showToast('جاري تحديث الطلبات من السحابة...');
     await DB.pullAllFromCloud();
     renderExtraRequestsTable();
@@ -542,7 +558,9 @@
     };
     if (uploadedLogoDataUrl) payload.logoDataUrl = uploadedLogoDataUrl;
     DB.saveBranding(payload);
-    showToast('Branding & Logo applied across system ✓');
+    DB.flushSyncQueue().then(() => {
+      showToast('تم حفظ الهوية والإيميلات ومزامنتها مع السحابة ✓');
+    });
   });
 
   // ==================== USERS MANAGEMENT (SCOPED BY SUPERVISOR) ====================

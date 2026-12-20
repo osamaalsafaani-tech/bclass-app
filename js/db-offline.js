@@ -342,15 +342,20 @@ window.DB = (() => {
       if (brandRes.ok) {
         const b = await brandRes.json();
         if (b && b[0]) {
+          const prev = getBranding();
+          const hasPendingBrand = getSyncQueue().some(q => q.table === 'app_branding');
           const merged = {
-            companyName: b[0].company_name || 'Bclass',
-            logoDataUrl: b[0].logo_data_url || './assets/logo.svg',
-            primaryColor: b[0].primary_color || '#1e3a8a',
-            secondaryColor: b[0].secondary_color || '#059669',
-            geofenceMeters: Number(b[0].geofence_meters || 150),
-            vatRate: Number(b[0].vat_rate || 15),
-            marginMin: Number(b[0].margin_min || 15),
-            marginMax: Number(b[0].margin_max || 22)
+            companyName: b[0].company_name || prev.companyName || 'Bclass',
+            logoDataUrl: (b[0].logo_data_url && b[0].logo_data_url !== './assets/logo.svg') ? b[0].logo_data_url : (prev.logoDataUrl || './assets/company-logo.png'),
+            primaryColor: b[0].primary_color || prev.primaryColor || '#1e3a8a',
+            secondaryColor: b[0].secondary_color || prev.secondaryColor || '#059669',
+            geofenceMeters: Number(b[0].geofence_meters || prev.geofenceMeters || 150),
+            vatRate: Number(b[0].vat_rate || prev.vatRate || 15),
+            marginMin: Number(b[0].margin_min || prev.marginMin || 15),
+            marginMax: Number(b[0].margin_max || prev.marginMax || 20),
+            supervisorEmail: hasPendingBrand
+              ? (prev.supervisorEmail || '')
+              : (b[0].supervisor_email || prev.supervisorEmail || '')
           };
           save(KEYS.branding, merged);
           applyBrandingToDOM(merged);

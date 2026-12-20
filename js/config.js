@@ -3,7 +3,7 @@ window.BCLASS_CONFIG = {
   supabaseUrl: "https://pjqhgwkvetfjpahxfxvq.supabase.co",
   supabaseAnonKey: "sb_publishable_-Kqk6vwEfTw5aQil1-glaQ_B_O7jiAl",
   defaultBranding: {
-    companyName: "Bclass",
+    companyName: "Route Plan",
     logoDataUrl: "./assets/company-logo.png",
     primaryColor: "#1c3178",
     secondaryColor: "#d97706",

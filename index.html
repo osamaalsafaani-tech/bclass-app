@@ -187,22 +187,84 @@
         <span class="pill green hidden" id="custPageDistPill"></span>
       </div>
 
-      <div class="sub-tabs">
-        <button class="sub-tab-btn active" data-ctab="camera" data-i18n="cust_tab_camera"></button>
+      <div class="sub-tabs" style="grid-template-columns:repeat(4,1fr);">
+        <button class="sub-tab-btn active" data-ctab="tasks">📋 الزيارة</button>
+        <button class="sub-tab-btn" data-ctab="camera" data-i18n="cust_tab_camera"></button>
         <button class="sub-tab-btn" data-ctab="margin" data-i18n="cust_tab_margin"></button>
         <button class="sub-tab-btn" data-ctab="items" data-i18n="cust_tab_items"></button>
       </div>
 
+      <!-- Customer Sub-Tab 0: Visit Activities (Clean & Fast: Collection, Shelf Photos, Returns, 1+1 Photos) -->
+      <div class="sub-panel active" id="cpanel-tasks">
+        <div class="card-box" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="font-weight:800;font-size:0.95rem;color:var(--primary);">📋 نوع / مهام الزيارة</div>
+
+          <!-- 1) تحصيل -->
+          <div class="visit-task-card" id="taskCardCollection">
+            <label class="visit-task-head">
+              <input type="checkbox" id="chkTaskCollection" />
+              <span>💵 تحصيل</span>
+            </label>
+          </div>
+
+          <!-- 2) تصوير رفوف العميل -->
+          <div class="visit-task-card" id="taskCardShelfPhoto">
+            <div class="visit-task-head" style="justify-content:space-between;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="chkTaskShelfPhoto" />
+                <span>📷 تصوير رفوف العميل</span>
+              </label>
+              <span class="pill blue" id="taskShelfPhotoCount">0 صورة</span>
+            </div>
+            <div style="margin-top:8px;">
+              <button type="button" class="btn-outline" id="btnQuickShelfPhoto" style="width:100%;padding:8px;font-size:0.84rem;">📷 تصوير رفوف العميل</button>
+            </div>
+          </div>
+
+          <!-- 3) مرتجعات منتهية + رقم المرتجع -->
+          <div class="visit-task-card" id="taskCardReturns">
+            <label class="visit-task-head">
+              <input type="checkbox" id="chkTaskReturns" />
+              <span>↩️ مرتجعات منتهية</span>
+            </label>
+            <div class="visit-task-body hidden" id="bodyTaskReturns">
+              <input type="text" id="inpReturnRef" class="input-field" placeholder="رقم المرتجع..." inputmode="numeric" />
+            </div>
+          </div>
+
+          <!-- 4) عرض 1+1 (رقم المرجع + صور فقط) -->
+          <div class="visit-task-card" id="taskCardPromo11">
+            <div class="visit-task-head" style="justify-content:space-between;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="chkTaskPromo11" />
+                <span>🎁 الأصناف التي عليها عرض 1+1</span>
+              </label>
+              <span class="pill yellow" id="taskPromo11PhotoCount">0 صورة</span>
+            </div>
+            <div class="visit-task-body hidden" id="bodyTaskPromo11">
+              <input type="text" id="inpPromo11Ref" class="input-field" placeholder="رقم المرجع..." inputmode="numeric" style="margin-bottom:8px;" />
+              <button type="button" class="btn-outline" id="btnQuickPromo11Photo" style="width:100%;padding:8px;font-size:0.84rem;">📷 تصوير عرض 1+1</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" id="btnSaveVisitTasks" style="width:100%;">💾 حفظ تفاصيل الزيارة ✓</button>
+        </div>
+
+        <div id="custVisitTasksLog" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
+      </div>
+
       <!-- Customer Sub-Tab 1: Camera & Notes -->
-      <div class="sub-panel active" id="cpanel-camera">
+      <div class="sub-panel" id="cpanel-camera">
         <div class="card-box">
           <div class="form-group">
             <label data-i18n="cust_photo_type"></label>
             <select id="photoCategorySelect" class="input-field">
               <option value="shelf" data-i18n="cust_photo_shelf"></option>
+              <option value="promo11">🎁 عرض 1+1</option>
               <option value="promo" data-i18n="cust_photo_promo"></option>
               <option value="comp" data-i18n="cust_photo_comp"></option>
               <option value="price" data-i18n="cust_photo_price"></option>
+              <option value="returns">↩️ مرتجعات</option>
             </select>
           </div>
           <div class="form-group">

@@ -532,3 +532,44 @@ body.rep-body {
   from { opacity: 0; transform: translate(-50%, -18px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* Customer Visit Activities Checklist Cards */
+.visit-task-card {
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.visit-task-card.checked {
+  border-color: var(--primary);
+  background: #eff6ff;
+}
+.visit-task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.visit-task-head input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.visit-task-body {
+  margin-top: 10px;
+}
+.promo11-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+}

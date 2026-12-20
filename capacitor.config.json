@@ -1,6 +1,6 @@
 {
   "appId": "com.optcl.bclass",
-  "appName": "Bclass",
+  "appName": "Route Plan",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

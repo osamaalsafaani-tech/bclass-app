@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bclass-enterprise-v32';
+const CACHE_NAME = 'bclass-enterprise-v37';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -47,17 +47,19 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const net = fetch(e.request)
-        .then((res) => {
-          if (res && res.status === 200) {
+    fetch(e.request)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const ct = res.headers.get('content-type') || '';
+          const urlPath = new URL(e.request.url).pathname;
+          const isStaticAsset = /\.(css|js|png|jpg|svg|json)$/i.test(urlPath);
+          if (!(isStaticAsset && ct.includes('text/html'))) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
           }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || net;
-    })
+        }
+        return res;
+      })
+      .catch(() => caches.match(e.request))
   );
 });

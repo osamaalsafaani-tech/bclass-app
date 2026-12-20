@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>لوحة تحكم الإدارة | Bclass</title>
+  <title>لوحة تحكم الإدارة | Route Plan</title>
   <link rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -264,14 +264,17 @@
         <!-- 5. VISITS REPORT & EXTRA VISIT APPROVALS -->
         <section class="admin-section" id="asec-visits">
           <div class="panel-card">
-            <div class="panel-head">
-              <h2>✋ طلبات الزيارات الإضافية (بانتظار موافقة الإدارة)</h2>
+            <div class="panel-head" id="extraReqHeaderToggle" style="cursor:pointer;user-select:none;" title="اضغط للفتح أو الطي">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="extraReqChevron" style="font-size:0.85rem;color:var(--muted);transition:transform 0.2s;">▼</span>
+                <h2>✋ طلبات الزيارات الإضافية (بانتظار موافقة الإدارة)</h2>
+              </div>
               <div style="display:flex;gap:8px;align-items:center;">
                 <button class="btn-ghost" id="btnRefreshExtraReqs" style="padding:5px 10px;font-size:0.78rem;">↻ تحديث الآن</button>
                 <span class="pill yellow" id="pendingExtraCount">0</span>
               </div>
             </div>
-            <div class="table-scroll">
+            <div class="table-scroll hidden" id="extraReqBodyWrap" style="margin-top:12px;">
               <table class="admin-table">
                 <thead>
                   <tr>

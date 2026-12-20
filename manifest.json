@@ -1,7 +1,7 @@
 {
-  "name": "Bclass — Orient Provision & Trading CO.",
-  "short_name": "Bclass",
-  "description": "تطبيق Bclass للمناديب — شركة تموين الشرق للتجارة",
+  "name": "Route Plan — Orient Provision & Trading CO.",
+  "short_name": "Route Plan",
+  "description": "تطبيق Route Plan للمناديب — شركة تموين الشرق للتجارة",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

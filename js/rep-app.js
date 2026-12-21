@@ -16,8 +16,39 @@
       if (info && Number(info.minVersion || 0) > localVer) {
         const msgEl = document.getElementById('forceUpdateMsg');
         const linkEl = document.getElementById('btnForceUpdateLink');
-        if (msgEl) msgEl.textContent = I18N.getLang() === 'en' ? (info.messageEn || msgEl.textContent) : (info.messageAr || msgEl.textContent);
-        if (linkEl && info.apkUrl) linkEl.href = info.apkUrl;
+        const isLiveAutoUpdate = location.hostname === 'bclass-app.pages.dev';
+        if (msgEl) {
+          msgEl.textContent = isLiveAutoUpdate
+            ? (I18N.getLang() === 'en'
+              ? `A mandatory update (v${info.latestVersion}) is ready. Tap below to update instantly inside the app.`
+              : `يتوفر تحديث إلزامي جديد (الإصدار ${info.latestVersion}) — اضغط «تحديث الآن» ليتم التحديث فوراً داخل التطبيق بدون تحميل ملفات.`)
+            : (I18N.getLang() === 'en' ? (info.messageEn || msgEl.textContent) : (info.messageAr || msgEl.textContent));
+        }
+        if (linkEl) {
+          if (isLiveAutoUpdate) {
+            linkEl.removeAttribute('download');
+            linkEl.href = '#';
+            linkEl.textContent = I18N.getLang() === 'en' ? '🔄 Update App Now' : '🔄 تحديث التطبيق الآن';
+            linkEl.onclick = async (ev) => {
+              ev.preventDefault();
+              linkEl.textContent = I18N.getLang() === 'en' ? '⏳ Updating...' : '⏳ جاري التحديث الفوري...';
+              try {
+                if ('caches' in window) {
+                  const keys = await caches.keys();
+                  await Promise.all(keys.map(k => caches.delete(k)));
+                }
+                if ('serviceWorker' in navigator) {
+                  const regs = await navigator.serviceWorker.getRegistrations();
+                  await Promise.all(regs.map(r => r.unregister()));
+                }
+              } catch {}
+              location.replace(`${location.origin}${location.pathname}?v=${info.latestVersion || Date.now()}`);
+            };
+          } else if (info.apkUrl) {
+            linkEl.href = info.apkUrl;
+            linkEl.onclick = null;
+          }
+        }
         document.getElementById('forceUpdateGate')?.classList.remove('hidden');
         return true;
       } else {

@@ -69,7 +69,11 @@ window.DB = (() => {
       vat_rate: merged.vatRate,
       margin_min: merged.marginMin,
       margin_max: merged.marginMax,
-      supervisor_email: merged.supervisorEmail || ''
+      supervisor_email: merged.supervisorEmail || '',
+      require_route_complete_for_extra: merged.requireRouteCompleteForExtra !== false,
+      broadcast_message: merged.broadcastMessage || '',
+      require_shelf_photo: Boolean(merged.requireShelfPhoto),
+      stopped_alert_days: Number(merged.stoppedAlertDays || 30)
     }, 'id');
     return merged;
   }
@@ -349,7 +353,7 @@ window.DB = (() => {
     const headers = buildHeaders(cfg.key);
 
     try {
-      const [brandRes, usersRes, prodRes, visitsRes, checksRes, photosRes, itemsRes, extraRes, custRes] = await Promise.all([
+      const [brandRes, usersRes, prodRes, visitsRes, checksRes, photosRes, itemsRes, extraRes, custRes, schedRes] = await Promise.all([
         fetch(`${base}/rest/v1/app_branding?id=eq.default&select=*`, { headers }),
         fetch(`${base}/rest/v1/users?select=*&limit=500`, { headers }),
         fetch(`${base}/rest/v1/products?select=*&limit=10000`, { headers }),
@@ -358,7 +362,8 @@ window.DB = (() => {
         fetch(`${base}/rest/v1/field_photos?select=*&order=captured_at.desc&limit=200`, { headers }),
         fetch(`${base}/rest/v1/customer_items?select=*&limit=10000`, { headers }),
         fetch(`${base}/rest/v1/extra_visit_requests?select=*&order=created_at.desc&limit=300`, { headers }),
-        fetch(`${base}/rest/v1/customers?select=customer_code,lat,lng&limit=2000`, { headers })
+        fetch(`${base}/rest/v1/customers?select=*&limit=3000`, { headers }),
+        fetch(`${base}/rest/v1/route_schedule?select=*&limit=25000`, { headers })
       ]);
 
       if (brandRes.ok) {
@@ -377,7 +382,21 @@ window.DB = (() => {
             marginMax: Number(b[0].margin_max || prev.marginMax || 20),
             supervisorEmail: hasPendingBrand
               ? (prev.supervisorEmail || '')
-              : (b[0].supervisor_email || prev.supervisorEmail || '')
+              : (b[0].supervisor_email || prev.supervisorEmail || ''),
+            requireRouteCompleteForExtra: hasPendingBrand
+              ? (prev.requireRouteCompleteForExtra !== false)
+              : (b[0].require_route_complete_for_extra !== undefined && b[0].require_route_complete_for_extra !== null
+                  ? Boolean(b[0].require_route_complete_for_extra)
+                  : (prev.requireRouteCompleteForExtra !== false)),
+            broadcastMessage: hasPendingBrand
+              ? (prev.broadcastMessage || '')
+              : (b[0].broadcast_message !== undefined && b[0].broadcast_message !== null ? b[0].broadcast_message : (prev.broadcastMessage || '')),
+            requireShelfPhoto: hasPendingBrand
+              ? Boolean(prev.requireShelfPhoto)
+              : (b[0].require_shelf_photo !== undefined && b[0].require_shelf_photo !== null ? Boolean(b[0].require_shelf_photo) : Boolean(prev.requireShelfPhoto)),
+            stoppedAlertDays: hasPendingBrand
+              ? Number(prev.stoppedAlertDays || 30)
+              : Number(b[0].stopped_alert_days || prev.stoppedAlertDays || 30)
           };
           save(KEYS.branding, merged);
           applyBrandingToDOM(merged);
@@ -447,16 +466,65 @@ window.DB = (() => {
           })));
         }
       }
+      let cloudCustMap = new Map();
       if (custRes && custRes.ok) {
         const custs = await custRes.json();
         if (Array.isArray(custs) && custs.length > 0) {
           const pins = getCustomerPins();
           custs.forEach(c => {
-            if (c.customer_code && c.lat && c.lng) {
-              pins[String(c.customer_code)] = { lat: Number(c.lat), lng: Number(c.lng) };
+            if (c.customer_code) {
+              cloudCustMap.set(String(c.customer_code), c);
+              if (c.lat && c.lng) {
+                pins[String(c.customer_code)] = { lat: Number(c.lat), lng: Number(c.lng) };
+              }
             }
           });
           save(KEYS.customerPins, pins);
+        }
+      }
+      if (schedRes && schedRes.ok) {
+        const schedRows = await schedRes.json();
+        if (Array.isArray(schedRows) && schedRows.length > 0) {
+          const existingRoute = getRoutes() || { reps: [], customers: [] };
+          const byKey = new Map();
+          const cloudRepCodes = new Set();
+          const localCustMeta = new Map();
+          (existingRoute.customers || []).forEach(c => localCustMeta.set(String(c.code), c));
+
+          schedRows.forEach(sr => {
+            const rc = String(sr.rep_code || '').trim();
+            const cc = String(sr.customer_code || '').trim();
+            const dt = String(sr.visit_date || '').slice(0, 10);
+            if (!rc || !cc || !dt) return;
+            cloudRepCodes.add(rc);
+            const k = `${rc}_${cc}`;
+            if (!byKey.has(k)) {
+              const meta = cloudCustMap.get(cc) || {};
+              const locMeta = localCustMeta.get(cc) || {};
+              byKey.set(k, {
+                repCode: rc,
+                code: cc,
+                name: meta.name_ar || locMeta.name || cc,
+                street: meta.street || locMeta.street || '',
+                district: meta.district || locMeta.district || '',
+                lat: meta.lat ? Number(meta.lat) : (locMeta.lat || null),
+                lng: meta.lng ? Number(meta.lng) : (locMeta.lng || null),
+                dayAr: locMeta.dayAr || '',
+                week: sr.week_num || locMeta.week || '',
+                dates: []
+              });
+            }
+            const entry = byKey.get(k);
+            if (!entry.dates.includes(dt)) entry.dates.push(dt);
+          });
+
+          const keptLocal = (existingRoute.customers || []).filter(c => !cloudRepCodes.has(String(c.repCode)));
+          const mergedCusts = [...keptLocal, ...Array.from(byKey.values())];
+          saveRoutes({
+            ...existingRoute,
+            updatedAt: existingRoute.updatedAt || new Date().toISOString(),
+            customers: mergedCusts
+          });
         }
       }
       if (extraRes && extraRes.ok) {

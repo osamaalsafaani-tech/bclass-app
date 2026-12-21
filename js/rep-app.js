@@ -159,9 +159,16 @@
     if (extraPollTimer) clearInterval(extraPollTimer);
     extraPollTimer = setInterval(async () => {
       if (!currentUser || !navigator.onLine) return;
-      if (DB.isCloudReady()) await DB.pullAllFromCloud();
+      if (DB.isCloudReady()) {
+        await DB.flushSyncQueue();
+        await DB.pullAllFromCloud();
+        routeData = DB.getRoutes();
+        renderHomeProgress();
+        renderRouteList();
+        GPS_GUARD.evaluateGeofences(currentUser, getCustomersForDate(TODAY_ISO), TODAY_ISO);
+      }
       checkExtraVisitNotifications();
-    }, 20000);
+    }, 8000);
   }
 
   // Instant cross-tab notification when testing Admin & Rep on same browser
@@ -391,11 +398,25 @@
     currentUser = found;
     DB.save(DB.KEYS.session, found);
     if (found.preferredLang) I18N.applyLang(found.preferredLang, false);
+
+    // If a Supervisor logs in from the mobile app (RoutePlan.apk / PWA), open the Mobile Supervisor Dashboard directly!
+    if (found.role === 'supervisor') {
+      localStorage.setItem('bclass_admin_user_v1', JSON.stringify(found));
+      localStorage.setItem('bclass_admin_last_user_v1', found.username || '');
+      window.location.href = 'admin.html';
+      return;
+    }
+
     document.getElementById('loginScreen').classList.add('hidden');
     openAuthenticatedShell();
   });
 
   function openAuthenticatedShell() {
+    if (currentUser && currentUser.role === 'supervisor') {
+      localStorage.setItem('bclass_admin_user_v1', JSON.stringify(currentUser));
+      window.location.href = 'admin.html';
+      return;
+    }
     const shell = document.getElementById('appShell');
     if (!shell.classList.contains('hidden')) return;
     shell.classList.remove('hidden');
@@ -469,8 +490,9 @@
   // ==================== ROUTE PLAN HELPERS (DATA ISOLATION PER REP) ====================
   function getMyCustomersAll() {
     if (!currentUser) return [];
+    const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
     const list = (routeData.customers || []).filter(c =>
-      currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)
+      isTestDemo || currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)
     );
     // Deduplicate by customer code
     const map = new Map();
@@ -480,8 +502,9 @@
 
   function getCustomersForDate(dateIso) {
     if (!currentUser) return [];
+    const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
     const scheduled = (routeData.customers || []).filter(c =>
-      (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
+      (isTestDemo || currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
       Array.isArray(c.dates) && c.dates.includes(dateIso)
     );
     // Include ONLY Admin-approved extra visits for this date!
@@ -496,9 +519,10 @@
       approvedExtras.forEach(req => {
         if (!existing.has(String(req.customerCode))) {
           const baseCust = myAll.find(c => String(c.code) === String(req.customerCode));
+          const afterRoute = String(req.reason || '').includes('[AFTER_ROUTE]');
           scheduled.push(baseCust
-            ? { ...baseCust, isExtra: true }
-            : { repCode: req.repCode, code: req.customerCode, name: req.customerName, isExtra: true }
+            ? { ...baseCust, isExtra: true, afterRouteOnly: afterRoute }
+            : { repCode: req.repCode, code: req.customerCode, name: req.customerName, isExtra: true, afterRouteOnly: afterRoute }
           );
           existing.add(String(req.customerCode));
         }
@@ -522,6 +546,15 @@
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     document.getElementById('homeTodayPct').textContent = `${pct}% (${done}/${total})`;
     document.getElementById('homeTodayFill').style.width = `${pct}%`;
+
+    // Live Broadcast Directive Banner from Supervisor / Admin Settings
+    const bcBanner = document.getElementById('repBroadcastBanner');
+    const bcText = document.getElementById('repBroadcastText');
+    const msg = (DB.getBranding().broadcastMessage || '').trim();
+    if (bcBanner && bcText) {
+      bcText.textContent = msg;
+      bcBanner.classList.toggle('hidden', !msg);
+    }
   }
 
   // ==================== COLLAPSIBLE MONTHLY GREGORIAN CALENDAR ====================
@@ -639,6 +672,21 @@
   }
 
   document.getElementById('btnOpenExtraVisit').addEventListener('click', () => {
+    // Enforce Supervisor/Admin rule: Require completing all today's scheduled customers before requesting Extra Visit
+    const b = DB.getBranding();
+    const isAdminUser = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
+    if (!isAdminUser && b.requireRouteCompleteForExtra !== false) {
+      const todayScheduled = getCustomersForDate(TODAY_ISO).filter(c => !c.isExtra);
+      const remaining = todayScheduled.filter(c => !getVisitFor(c.code, TODAY_ISO)).length;
+      if (remaining > 0) {
+        CAM_UTILS.playScanBeep(false);
+        showToast(I18N.getLang() === 'ar'
+          ? `🔒 يرجى إكمال جميع عملاء خط السير اليومي أولاً (المتبقي: ${remaining} عميل) قبل طلب زيارة إضافية`
+          : `🔒 Please complete all scheduled customers today (${remaining} remaining) before requesting an extra visit`
+        );
+        return;
+      }
+    }
     const sel = document.getElementById('extraCustomerSelect');
     const myAll = getMyCustomersAll();
     sel.innerHTML = myAll.map(c => `<option value="${c.code}">${c.name} (${c.code})</option>`).join('');
@@ -670,6 +718,25 @@
     renderMyExtraRequests();
     const syncRes = await DB.flushSyncQueue();
     updateNetworkStrip();
+
+    // Fire instant push/email alert to the Supervisor's phone immediately!
+    const cfg = DB.getCloudConfig();
+    if (navigator.onLine && cfg.url && cfg.key) {
+      fetch(`${cfg.url.replace(/\/+$/, '')}/functions/v1/EMAIL_WEBHOOK_URL`, {
+        method: 'POST',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'extra_visit_alert',
+          repCode: currentUser.repCode,
+          repName: currentUser.fullName,
+          supervisorUsername: currentUser.supervisorUsername || '',
+          customerCode: String(cust.code),
+          customerName: cust.name,
+          reason
+        })
+      }).catch(() => {});
+    }
+
     if (syncRes.synced > 0) {
       showToast(I18N.getLang() === 'ar'
         ? '✅ تم إرسال طلب الزيارة الإضافية للمشرف عبر السحابة'
@@ -685,10 +752,12 @@
 
   // ==================== ROUTE LIST & 150M GEOFENCE ENTRY ====================
   function getCoordsForCustomer(cust) {
-    if (cust.lat && cust.lng) return { lat: Number(cust.lat), lng: Number(cust.lng) };
+    // Always prioritize supervisor/cloud edited GPS pin over static Excel coordinate!
     const pins = DB.getCustomerPins();
     const p = pins[String(cust.code)];
-    return (p && p.lat && p.lng) ? { lat: Number(p.lat), lng: Number(p.lng) } : null;
+    if (p && p.lat && p.lng) return { lat: Number(p.lat), lng: Number(p.lng) };
+    if (cust.lat && cust.lng) return { lat: Number(cust.lat), lng: Number(cust.lng) };
+    return null;
   }
 
   function renderRouteList() {
@@ -762,13 +831,27 @@
   }
 
   function attemptEnterCustomer(cust) {
-    const isAdminPreview = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
+    const isAdminPreview = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(currentUser.repCode) === '9999');
     if (isAdminPreview) {
       activeCustomer = cust;
       CAM_UTILS.playScanBeep(true);
       renderCustomerPage();
       showScreen('screenCustomer');
       return;
+    }
+
+    // If this is an Extra Visit approved with "After Route Completion", verify all today's scheduled customers are visited first!
+    if (cust.isExtra && cust.afterRouteOnly) {
+      const todayScheduled = getCustomersForDate(TODAY_ISO).filter(c => !c.isExtra);
+      const remaining = todayScheduled.filter(c => !getVisitFor(c.code, TODAY_ISO)).length;
+      if (remaining > 0) {
+        CAM_UTILS.playScanBeep(false);
+        showToast(I18N.getLang() === 'ar'
+          ? `🔒 تمت الموافقة على هذه الزيارة بعد إكمال خط السير الرسمي (المتبقي: ${remaining} عميل)`
+          : `🔒 This extra visit unlocks after completing your scheduled route (${remaining} remaining)`
+        );
+        return;
+      }
     }
 
     const pos = GPS_GUARD.getCurrentPos();
@@ -792,12 +875,12 @@
       DB.setCustomerPin(cust.code, pos.lat, pos.lng);
     }
 
-    // Ensure arrival visit is logged
+    // Ensure arrival visit is logged using deterministic stable ID — NEVER overwrite an existing arrivalTime!
     let existing = getVisitFor(cust.code, selectedDateISO);
     if (!existing) {
       const dist = coords ? Math.round(GPS_GUARD.distanceMeters(pos.lat, pos.lng, coords.lat, coords.lng)) : 0;
       DB.saveVisit({
-        id: `v_${currentUser.repCode}_${selectedDateISO}_${cust.code}_${Date.now()}`,
+        id: `v_${currentUser.repCode}_${selectedDateISO}_${cust.code}`,
         repCode: currentUser.repCode,
         repName: currentUser.fullName,
         customerCode: String(cust.code),
@@ -893,6 +976,19 @@
 
   document.getElementById('btnSaveVisitTasks')?.addEventListener('click', () => {
     if (!activeCustomer) return;
+    // Enforce Supervisor's Mandatory Shelf Photo rule if enabled!
+    if (DB.getBranding().requireShelfPhoto) {
+      const hasShelfPhoto = DB.getPhotos().some(p =>
+        String(p.customerCode) === String(activeCustomer.code) &&
+        p.category === 'shelf' &&
+        Boolean(p.photoDataUrl)
+      );
+      if (!hasShelfPhoto) {
+        CAM_UTILS.playScanBeep(false);
+        showToast('📷 يرجى تصوير رفوف العميل أولاً قبل حفظ الزيارة');
+        return;
+      }
+    }
     const parts = [];
     if (document.getElementById('chkTaskCollection')?.checked) parts.push('💵 تحصيل');
     if (document.getElementById('chkTaskShelfPhoto')?.checked) parts.push('📷 تصوير رفوف العميل');
@@ -1262,6 +1358,8 @@
     pendingShelfPhotoDataUrl = await CAM_UTILS.compressAndStampPhoto(f, {
       customerName: activeCustomer ? activeCustomer.name : (activeShelfItem ? activeShelfItem.name : ''),
       repName: currentUser ? currentUser.fullName : '',
+      repCode: currentUser ? currentUser.repCode : '',
+      locationLabel: activeCustomer ? [activeCustomer.district, activeCustomer.street].filter(Boolean).join(' - ') : '',
       gps: GPS_GUARD.getCurrentPos()
     });
     const prev = document.getElementById('shelfPhotoPreview');

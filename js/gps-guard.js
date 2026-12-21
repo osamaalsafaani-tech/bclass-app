@@ -6,6 +6,7 @@ window.GPS_GUARD = (() => {
   let prevPos = null;
   let gpsReady = false;
   const activeAutoVisits = {}; // customerCode -> visitObj
+  const outsideTrack = {};     // customerCode -> { strikes: number, firstOutsideMs: number }
   const posListeners = [];
   const geofenceListeners = [];
 
@@ -149,30 +150,32 @@ window.GPS_GUARD = (() => {
     const pins = DB.getCustomerPins();
 
     todayCustomers.forEach(c => {
-      const lat = c.lat || (pins[String(c.code)] && pins[String(c.code)].lat);
-      const lng = c.lng || (pins[String(c.code)] && pins[String(c.code)].lng);
+      const pin = pins[String(c.code)];
+      const lat = (pin && pin.lat) ? pin.lat : c.lat;
+      const lng = (pin && pin.lng) ? pin.lng : c.lng;
       if (!lat || !lng) return;
 
       const dist = Math.round(distanceMeters(currentPos.lat, currentPos.lng, Number(lat), Number(lng)));
+      const acc = Number(currentPos.accuracy || 0);
       const key = String(c.code);
+      const stableId = `v_${repUser.repCode}_${todayIso}_${key}`;
+
+      // Look up ANY existing visit for this rep + customer + today (even if previously closed!)
+      // RULE: First arrivalTime for today is 100% IMMUTABLE — it NEVER changes!
+      let visit = activeAutoVisits[key] || DB.getVisits().find(v =>
+        String(v.repCode) === String(repUser.repCode) &&
+        String(v.customerCode) === key &&
+        v.visitDate === todayIso
+      ) || null;
 
       if (dist <= radius) {
-        // Restore any open visit from today in DB if app was reopened while still at customer
-        if (!activeAutoVisits[key]) {
-          const existingOpen = DB.getVisits().find(v =>
-            String(v.repCode) === String(repUser.repCode) &&
-            String(v.customerCode) === key &&
-            v.visitDate === todayIso &&
-            !v.departureTime
-          );
-          if (existingOpen) {
-            activeAutoVisits[key] = existingOpen;
-          }
-        }
-        // Inside 150m zone -> auto log arrival if not already active
-        if (!activeAutoVisits[key]) {
-          const visit = {
-            id: `v_${repUser.repCode}_${todayIso}_${key}_${Date.now()}`,
+        // Inside 150m zone -> reset any pending exit strikes immediately
+        delete outsideTrack[key];
+
+        if (!visit) {
+          // Brand-new first arrival today — lock arrivalTime permanently!
+          visit = {
+            id: stableId,
             repCode: repUser.repCode,
             repName: repUser.fullName,
             customerCode: key,
@@ -191,35 +194,45 @@ window.GPS_GUARD = (() => {
           DB.saveVisit(visit);
           geofenceListeners.forEach(fn => { try { fn('arrive', visit); } catch {} });
         } else {
-          // Continuously update elapsed duration every minute while rep stays inside 150m zone
-          const visit = activeAutoVisits[key];
-          const elapsedMins = Math.floor((Date.now() - new Date(visit.arrivalTime).getTime()) / 60000);
-          if (elapsedMins > (visit.durationMinutes || 0)) {
-            visit.durationMinutes = elapsedMins;
+          // Existing visit today -> NEVER touch arrivalTime! Re-open if closed by prior drift & update duration
+          activeAutoVisits[key] = visit;
+          const elapsedMins = Math.max(0, Math.floor((Date.now() - new Date(visit.arrivalTime).getTime()) / 60000));
+          const needsUpdate = Boolean(visit.departureTime) || elapsedMins > (visit.durationMinutes || 0);
+          if (needsUpdate) {
+            visit.departureTime = null;
+            visit.durationMinutes = Math.max(visit.durationMinutes || 0, elapsedMins);
             DB.saveVisit(visit);
           }
         }
-      } else if (dist > radius + 25) {
-        // Restore any open visit from today in DB if rep closed app at customer and moved away
-        if (!activeAutoVisits[key]) {
-          const existingOpen = DB.getVisits().find(v =>
-            String(v.repCode) === String(repUser.repCode) &&
-            String(v.customerCode) === key &&
-            v.visitDate === todayIso &&
-            !v.departureTime
-          );
-          if (existingOpen) activeAutoVisits[key] = existingOpen;
-        }
-        if (activeAutoVisits[key]) {
-          // Left the 150m zone (+25m hysteresis) -> auto log departure & duration
-          const visit = activeAutoVisits[key];
-          const dep = new Date();
-          const mins = Math.max(1, Math.round((dep.getTime() - new Date(visit.arrivalTime).getTime()) / 60000));
-          visit.departureTime = dep.toISOString();
-          visit.durationMinutes = mins;
-          DB.saveVisit(visit);
-          delete activeAutoVisits[key];
-          geofenceListeners.forEach(fn => { try { fn('depart', visit); } catch {} });
+      } else if (visit && !visit.departureTime) {
+        // ANTI-DRIFT DEPARTURE GUARD:
+        // 1) Ignore noisy indoor GPS spikes (accuracy > 80m) or offline uncertainty
+        // 2) Require dist > radius + 100m (250m)
+        // 3) Require BOTH >= 3 consecutive confirmed outside readings AND >= 60 seconds continuously outside!
+        const departRadius = radius + 100;
+        const gpsAccurate = acc === 0 || acc <= 80;
+
+        if (dist > departRadius && gpsAccurate && navigator.onLine) {
+          if (!outsideTrack[key]) {
+            outsideTrack[key] = { strikes: 1, firstOutsideMs: Date.now() };
+          } else {
+            outsideTrack[key].strikes += 1;
+          }
+          const outsideSec = (Date.now() - outsideTrack[key].firstOutsideMs) / 1000;
+          if (outsideTrack[key].strikes >= 3 && outsideSec >= 60) {
+            // Confirmed real departure! Lock departureTime & total duration from ORIGINAL immutable arrivalTime
+            const dep = new Date();
+            const mins = Math.max(1, Math.round((dep.getTime() - new Date(visit.arrivalTime).getTime()) / 60000));
+            visit.departureTime = dep.toISOString();
+            visit.durationMinutes = mins;
+            DB.saveVisit(visit);
+            delete activeAutoVisits[key];
+            delete outsideTrack[key];
+            geofenceListeners.forEach(fn => { try { fn('depart', visit); } catch {} });
+          }
+        } else if (dist <= departRadius) {
+          // Still near the store (150m..250m buffer) -> do NOT count as departed
+          delete outsideTrack[key];
         }
       }
     });

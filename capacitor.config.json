@@ -3,7 +3,12 @@
   "appName": "Route Plan",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "url": "https://bclass-app.pages.dev",
+    "androidScheme": "https",
+    "allowNavigation": [
+      "bclass-app.pages.dev",
+      "*.supabase.co"
+    ]
   },
   "android": {
     "allowMixedContent": true

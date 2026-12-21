@@ -65,9 +65,23 @@ if (mode === 'patch') {
 
     if (missing) {
       xml = xml.replace('<application', `${missing}\n\n    <application`);
-      fs.writeFileSync(manifestPath, xml, 'utf8');
-      console.log('Patched AndroidManifest.xml with Background Location & Camera permissions!');
     }
+    if (!xml.includes('default_notification_channel_id')) {
+      xml = xml.replace(
+        '</application>',
+        `        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="routeplan_alerts" />\n    </application>`
+      );
+    }
+    fs.writeFileSync(manifestPath, xml, 'utf8');
+    console.log('Patched AndroidManifest.xml with Background Location, Push & Camera permissions!');
+  }
+
+  // Copy Firebase google-services.json into android/app/ for FCM Push Notifications
+  const gsSrc = path.join(root, 'google-services.json');
+  const gsDst = path.join(root, 'android', 'app', 'google-services.json');
+  if (fs.existsSync(gsSrc) && fs.existsSync(path.dirname(gsDst))) {
+    fs.copyFileSync(gsSrc, gsDst);
+    console.log('Copied google-services.json to android/app/google-services.json!');
   }
 
   // Copy official company logo PNG as Android app launcher icons

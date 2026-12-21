@@ -1,7 +1,7 @@
 {
-  "minVersion": 4,
-  "latestVersion": 4,
+  "minVersion": 9,
+  "latestVersion": 9,
   "apkUrl": "https://bclass-app.pages.dev/RoutePlan.apk",
-  "messageAr": "يتوفر تحديث إلزامي أخير (الإصدار 4 — التحديث التلقائي) لتطبيق Route Plan. بعد تثبيته لمرة واحدة، ستصلك كل التحديثات المستقبلية تلقائياً داخل التطبيق بدون تحميل!",
-  "messageEn": "A final required update (v4 — Auto-Update Edition) for Route Plan is available. Once installed, all future updates will apply automatically inside the app!"
+  "messageAr": "يتوفر تحديث مهم (الإصدار 9 — تفعيل إشعارات الخلفية الفورية زي الواتساب). يرجى تحديث التطبيق الآن.",
+  "messageEn": "An important update (v9 — WhatsApp-style background push notifications) is ready. Please update now."
 }

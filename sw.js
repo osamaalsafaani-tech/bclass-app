@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bclass-enterprise-v60';
+const CACHE_NAME = 'bclass-enterprise-v66';
 const STATIC_ASSETS = [
   './',
   './index.html',

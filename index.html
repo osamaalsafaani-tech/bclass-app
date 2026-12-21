@@ -117,7 +117,7 @@
       </div>
       <div class="header-tools">
         <button class="lang-btn" data-lang-toggle data-i18n="lang_toggle">English</button>
-        <button class="icon-btn" id="btnSyncNow" title="Sync">☁️</button>
+        <button class="icon-btn hidden" id="btnSyncNow" title="Sync">☁️</button>
         <button class="icon-btn" id="btnOpenSettings" title="Profile">👤</button>
       </div>
     </header>
@@ -429,6 +429,7 @@
       </div>
       <div class="form-group">
         <label data-i18n="route_extra_select"></label>
+        <input type="text" id="extraCustomerSearch" class="input-field" placeholder="🔍 ابحث باسم العميل أو رقمه..." style="margin-bottom:8px;" autocomplete="off" />
         <select id="extraCustomerSelect" class="input-field"></select>
       </div>
       <div class="form-group">
@@ -471,6 +472,7 @@
   <script src="./js/db-offline.js"></script>
   <script src="./js/gps-guard.js"></script>
   <script src="./js/native-bg-gps.js"></script>
+  <script src="./js/native-push.js"></script>
   <script src="./js/camera-utils.js"></script>
   <script src="./js/rep-app.js"></script>
 </body>

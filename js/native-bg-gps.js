@@ -27,11 +27,11 @@ window.NATIVE_BG_GPS = (() => {
       bgWatcherId = await BackgroundGeolocation.addWatcher(
         {
           // Friendly, non-intrusive Android foreground service notification
-          backgroundMessage: 'تطبيق Bclass جاهز لخدمة خط السير',
-          backgroundTitle: 'Bclass',
+          backgroundMessage: 'تطبيق Route Plan يعمل في الخلفية لخدمة خط السير',
+          backgroundTitle: 'Route Plan',
           requestPermissions: true,
           stale: false,
-          distanceFilter: 25 // Wake & check every 25 meters of movement to save battery
+          distanceFilter: 15 // Wake & check every 15 meters of movement to save battery
         },
         (location, error) => {
           if (error) {

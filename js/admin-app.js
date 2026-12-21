@@ -135,6 +135,13 @@
     initFilters();
     renderAll();
     startAdminLiveWatcher();
+    if (window.NATIVE_PUSH && currentAdminUser) {
+      window.NATIVE_PUSH.registerForUser(currentAdminUser, (title, body) => {
+        playAdminChime();
+        showToast(`🔔 ${title}: ${body}`);
+        DB.pullAllFromCloud().then(() => { renderExtraRequestsTable(); checkNewPendingRequests(false); });
+      });
+    }
     DB.pullAllFromCloud().then(ok => {
       if (ok) {
         const fresh = DB.getUsers().find(u => String(u.username).toLowerCase() === String(currentAdminUser?.username || '').toLowerCase());
@@ -282,6 +289,13 @@
     if (chev) chev.textContent = willOpen ? '▲' : '▼';
   });
 
+  document.getElementById('btnVisitsToday')?.addEventListener('click', () => {
+    const dEl = document.getElementById('fltVisitDate');
+    if (dEl) dEl.value = getLocalTodayISO();
+    renderScheduledTodayTable();
+    renderVisitsTable();
+  });
+
   document.getElementById('btnHeroOpenVisits')?.addEventListener('click', () => {
     const visitsBtn = document.querySelector('[data-atab="visits"]');
     if (visitsBtn) visitsBtn.click();
@@ -383,7 +397,10 @@
   function renderOverviewTeamBoard() {
     const todayIso = getLocalTodayISO();
     const visibleReps = getVisibleReps();
-    const routeCustomers = (DB.getRoutes().customers || []);
+    const routeCustomers = [
+      ...(DB.getRoutes().customers || []),
+      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', dates: [todayIso] }
+    ];
     const todayVisits = DB.getVisits().filter(v => v.visitDate === todayIso);
 
     // Date & Greeting
@@ -492,7 +509,11 @@
     DB.getUsers().forEach(u => { if (u.repCode) repNameMap[String(u.repCode)] = u.fullName; });
 
     const routeObj = DB.getRoutes();
-    const scheduled = (routeObj.customers || []).filter(c =>
+    const allSchedPool = [
+      ...(routeObj.customers || []),
+      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', dates: [targetDate] }
+    ];
+    const scheduled = allSchedPool.filter(c =>
       (isSuperAdmin() || repCodes.has(String(c.repCode))) &&
       (repFilter === 'ALL' || String(c.repCode) === String(repFilter)) &&
       Array.isArray(c.dates) && c.dates.includes(targetDate)
@@ -663,6 +684,10 @@
     const q = (document.getElementById('settingsLocSearch')?.value || '').trim().toLowerCase();
     const repCodes = getVisibleRepCodeSet();
     const seen = new Map();
+    if (isSuperAdmin() || repCodes.has('9999')) {
+      seen.set('999901', { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)' });
+      seen.set('999902', { repCode: '9999', code: '999902', name: 'عميل تجريبي 2 — للزيارة الإضافية' });
+    }
     (DB.getRoutes().customers || []).forEach(c => {
       if (!repCodes.has(String(c.repCode))) return;
       const code = String(c.code);
@@ -839,6 +864,25 @@
       `;
     }).join('');
 
+    const sendRepDecisionPush = (req, status, afterRoute) => {
+      try {
+        const cfg = DB.getCloudConfig();
+        if (cfg && cfg.url && cfg.key && navigator.onLine) {
+          fetch(`${cfg.url.replace(/\/+$/, '')}/functions/v1/EMAIL_WEBHOOK_URL`, {
+            method: 'POST',
+            headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'extra_visit_decision',
+              repCode: req.repCode,
+              customerName: req.customerName,
+              status,
+              afterRoute: Boolean(afterRoute)
+            })
+          }).catch(() => {});
+        }
+      } catch {}
+    };
+
     tbody.querySelectorAll('[data-approve-extra]').forEach(btn => {
       btn.addEventListener('click', () => {
         const req = DB.getExtraRequests().find(x => x.id === btn.getAttribute('data-approve-extra'));
@@ -850,6 +894,8 @@
           }
           req.reviewedAt = new Date().toISOString();
           DB.saveExtraRequest(req);
+          DB.flushSyncQueue();
+          sendRepDecisionPush(req, 'approved', mode === 'after');
           renderExtraRequestsTable();
           showToast(mode === 'after'
             ? `⏳ تمت الموافقة لـ ${req.repName} (تُفتح بعد إكمال خط السير)`
@@ -866,6 +912,8 @@
           req.status = 'rejected';
           req.reviewedAt = new Date().toISOString();
           DB.saveExtraRequest(req);
+          DB.flushSyncQueue();
+          sendRepDecisionPush(req, 'rejected', false);
           renderExtraRequestsTable();
           showToast(`❌ تم رفض الطلب نهائياً`);
         }

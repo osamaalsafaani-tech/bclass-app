@@ -16,7 +16,13 @@
       if (info && Number(info.minVersion || 0) > localVer) {
         const msgEl = document.getElementById('forceUpdateMsg');
         const linkEl = document.getElementById('btnForceUpdateLink');
-        const isLiveAutoUpdate = location.hostname === 'bclass-app.pages.dev';
+        const isNativeMissingPush = Boolean(
+          window.Capacitor &&
+          typeof window.Capacitor.isNativePlatform === 'function' &&
+          window.Capacitor.isNativePlatform() &&
+          !(window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications)
+        );
+        const isLiveAutoUpdate = location.hostname === 'bclass-app.pages.dev' && !isNativeMissingPush;
         if (msgEl) {
           msgEl.textContent = isLiveAutoUpdate
             ? (I18N.getLang() === 'en'
@@ -159,16 +165,25 @@
 
       if (r.status === 'approved') {
         CAM_UTILS.playScanBeep(true);
+        const afterRoute = String(r.reason || '').includes('[AFTER_ROUTE]');
         showInAppBanner(
-          isAr ? '✅ تمت الموافقة على الزيارة الإضافية' : '✅ Extra Visit Approved',
-          isAr ? `${r.customerName} — تمت إضافته لخط سيرك اليوم` : `${r.customerName} — Added to your route today`,
+          isAr
+            ? (afterRoute ? '✅ تمت الموافقة على الزيارة الإضافية (بشرط)' : '✅ تمت الموافقة الفورية على الزيارة الإضافية')
+            : (afterRoute ? '✅ Extra Visit Approved (Conditional)' : '✅ Extra Visit Approved Immediately'),
+          isAr
+            ? (afterRoute
+              ? `العميل: «${r.customerName}» — تمت الموافقة بشرط إكمال جميع عملاء خط السير اليومي أولاً قبل الدخول.`
+              : `العميل: «${r.customerName}» — تمت الموافقة قبل إكمال خط السير، يمكنك التوجه والدخول الآن.`)
+            : (afterRoute
+              ? `${r.customerName} — Approved on condition of completing today's scheduled route first.`
+              : `${r.customerName} — Approved before route completion; you may enter now.`),
           'green'
         );
       } else {
         CAM_UTILS.playScanBeep(false);
         showInAppBanner(
-          isAr ? '❌ تعذر اعتماد طلب الزيارة الإضافية' : '❌ Extra Visit Not Approved',
-          isAr ? `العميل: ${r.customerName}` : `Customer: ${r.customerName}`,
+          isAr ? '❌ تم رفض طلب الزيارة الإضافية' : '❌ Extra Visit Rejected',
+          isAr ? `العميل: «${r.customerName}» — لم تتم الموافقة من المشرف.` : `Customer: ${r.customerName}`,
           'red'
         );
       }
@@ -185,6 +200,13 @@
   function startExtraApprovalWatcher() {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
+    }
+    if (window.NATIVE_PUSH && currentUser) {
+      window.NATIVE_PUSH.registerForUser(currentUser, (title, body) => {
+        CAM_UTILS.playScanBeep(true);
+        showInAppBanner(title, body, 'green');
+        runAutoCloudSync();
+      });
     }
     checkExtraVisitNotifications();
     if (extraPollTimer) clearInterval(extraPollTimer);
@@ -238,33 +260,47 @@
     }
   }
 
-  // ==================== NETWORK & SYNC STRIP ====================
+  // ==================== NETWORK & AUTOMATIC CLOUD SYNC ====================
+  let autoSyncBusy = false;
+  async function runAutoCloudSync() {
+    if (autoSyncBusy || !navigator.onLine || !DB.isCloudReady()) return;
+    autoSyncBusy = true;
+    try {
+      await DB.flushSyncQueue();
+      const ok = await DB.pullAllFromCloud();
+      if (ok) {
+        products = DB.getProducts();
+        routeData = DB.getRoutes();
+        customerItems = DB.getCustomerItems();
+        if (currentUser) {
+          renderHomeProgress();
+          renderRouteList();
+          GPS_GUARD.evaluateGeofences(currentUser, getCustomersForDate(TODAY_ISO), TODAY_ISO);
+        }
+      }
+    } catch {}
+    autoSyncBusy = false;
+    updateNetworkStrip();
+  }
+
   function updateNetworkStrip() {
     const netEl = document.getElementById('netStatusText');
-    const qLen = DB.getSyncQueue().length;
     const online = navigator.onLine;
     netEl.innerHTML = `<span class="gps-dot" style="background:${online ? '#22c55e' : '#f59e0b'}"></span>${online ? I18N.t('online') : I18N.t('offline')}`;
-    document.getElementById('syncQueueBadge').textContent = qLen > 0 ? `${I18N.t('sync_pending')}: ${qLen}` : '';
+    const badge = document.getElementById('syncQueueBadge');
+    if (badge) badge.textContent = '';
   }
 
   window.addEventListener('online', async () => {
     updateNetworkStrip();
-    const res = await DB.flushSyncQueue();
-    if (res.synced > 0) showToast(I18N.t('sync_done'));
-    updateNetworkStrip();
+    await runAutoCloudSync();
   });
   window.addEventListener('offline', updateNetworkStrip);
-
-  document.getElementById('btnSyncNow').addEventListener('click', async () => {
-    updateNetworkStrip();
-    await DB.flushSyncQueue();
-    const ok = await DB.pullAllFromCloud();
-    products = DB.getProducts();
-    routeData = DB.getRoutes();
-    customerItems = DB.getCustomerItems();
-    rerenderAllDynamic();
-    showToast(ok ? I18N.t('sync_done') : `${products.length} items ready`);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && currentUser) runAutoCloudSync();
   });
+
+  document.getElementById('btnSyncNow')?.addEventListener('click', () => runAutoCloudSync());
 
   // ==================== STEP 1: SPLASH -> INSTALL GATE -> GPS GATE -> LOGIN ====================
   setTimeout(() => {
@@ -519,12 +555,20 @@
   document.getElementById('btnShelfBack').addEventListener('click', () => showScreen(shelfReturnScreen));
 
   // ==================== ROUTE PLAN HELPERS (DATA ISOLATION PER REP) ====================
+  function getTestDemoCustomers(dateIso) {
+    return [
+      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', street: 'موقع التجربة الفعلي', dates: [dateIso || TODAY_ISO] },
+      { repCode: '9999', code: '999902', name: 'عميل تجريبي 2 — للزيارة الإضافية', district: 'الرياض', street: 'اختبار الزيارة الإضافية', dates: [] }
+    ];
+  }
+
   function getMyCustomersAll() {
     if (!currentUser) return [];
     const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
-    const list = (routeData.customers || []).filter(c =>
+    const baseList = (routeData.customers || []).filter(c =>
       isTestDemo || currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)
     );
+    const list = isTestDemo ? [...getTestDemoCustomers(TODAY_ISO), ...baseList] : baseList;
     // Deduplicate by customer code
     const map = new Map();
     list.forEach(c => { if (!map.has(String(c.code))) map.set(String(c.code), c); });
@@ -534,10 +578,12 @@
   function getCustomersForDate(dateIso) {
     if (!currentUser) return [];
     const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
-    const scheduled = (routeData.customers || []).filter(c =>
-      (isTestDemo || currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
-      Array.isArray(c.dates) && c.dates.includes(dateIso)
-    );
+    const scheduled = isTestDemo
+      ? [getTestDemoCustomers(dateIso)[0]]
+      : (routeData.customers || []).filter(c =>
+          (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
+          Array.isArray(c.dates) && c.dates.includes(dateIso)
+        );
     // Include ONLY Admin-approved extra visits for this date!
     const approvedExtras = DB.getExtraRequests().filter(r =>
       r.status === 'approved' &&
@@ -689,12 +735,15 @@
     );
     if (myReqs.length === 0) { el.innerHTML = ''; return; }
     el.innerHTML = myReqs.map(r => {
+      const afterRoute = String(r.reason || '').includes('[AFTER_ROUTE]');
       const cls = r.status === 'approved' ? 'green' : (r.status === 'rejected' ? 'red' : 'yellow');
       const lbl = r.status === 'approved'
-        ? (isAr ? 'تمت الموافقة ✓' : 'Approved ✓')
-        : (r.status === 'rejected' ? (isAr ? 'مرفوض' : 'Rejected') : (isAr ? 'قيد المراجعة' : 'Pending'));
+        ? (afterRoute
+          ? (isAr ? '✅ موافقة (بشرط إكمال خط السير)' : '✅ Approved (After Route)')
+          : (isAr ? '✅ موافقة فورية (قبل خط السير)' : '✅ Approved (Immediate)'))
+        : (r.status === 'rejected' ? (isAr ? '❌ مرفوض' : '❌ Rejected') : (isAr ? '⏳ قيد مراجعة المشرف' : '⏳ Pending'));
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:0.8rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:0.8rem;">
           <span><strong>${r.customerName}</strong></span>
           <span class="pill ${cls}">${lbl}</span>
         </div>
@@ -702,25 +751,39 @@
     }).join('');
   }
 
-  document.getElementById('btnOpenExtraVisit').addEventListener('click', () => {
-    // Enforce Supervisor/Admin rule: Require completing all today's scheduled customers before requesting Extra Visit
-    const b = DB.getBranding();
-    const isAdminUser = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
-    if (!isAdminUser && b.requireRouteCompleteForExtra !== false) {
-      const todayScheduled = getCustomersForDate(TODAY_ISO).filter(c => !c.isExtra);
-      const remaining = todayScheduled.filter(c => !getVisitFor(c.code, TODAY_ISO)).length;
-      if (remaining > 0) {
-        CAM_UTILS.playScanBeep(false);
-        showToast(I18N.getLang() === 'ar'
-          ? `🔒 يرجى إكمال جميع عملاء خط السير اليومي أولاً (المتبقي: ${remaining} عميل) قبل طلب زيارة إضافية`
-          : `🔒 Please complete all scheduled customers today (${remaining} remaining) before requesting an extra visit`
-        );
-        return;
-      }
-    }
+  function populateExtraCustomerOptions(searchQuery = '') {
     const sel = document.getElementById('extraCustomerSelect');
-    const myAll = getMyCustomersAll();
-    sel.innerHTML = myAll.map(c => `<option value="${c.code}">${c.name} (${c.code})</option>`).join('');
+    if (!sel) return;
+    const q = String(searchQuery || '').trim().toLowerCase();
+    const myAll = getMyCustomersAll().filter(c =>
+      !q || String(c.name || '').toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q)
+    );
+    const todayRequestedCodes = new Set(
+      DB.getExtraRequests()
+        .filter(r => currentUser && String(r.repCode) === String(currentUser.repCode) && r.visitDate === TODAY_ISO)
+        .map(r => String(r.customerCode))
+    );
+    if (myAll.length === 0) {
+      sel.innerHTML = `<option value="" disabled selected>لا يوجد عميل مطابق للبحث</option>`;
+      return;
+    }
+    sel.innerHTML = myAll.map(c => {
+      const used = todayRequestedCodes.has(String(c.code));
+      return `<option value="${c.code}" ${used ? 'disabled' : ''}>${c.name} (${c.code})${used ? ' — تم رفع الطلب اليوم' : ''}</option>`;
+    }).join('');
+    const firstAvail = Array.from(sel.options).find(o => !o.disabled);
+    if (firstAvail) sel.value = firstAvail.value;
+  }
+
+  document.getElementById('extraCustomerSearch')?.addEventListener('input', (e) => {
+    populateExtraCustomerOptions(e.target.value);
+  });
+
+  document.getElementById('btnOpenExtraVisit').addEventListener('click', () => {
+    // Rep can send an Extra Visit request ONCE per customer per day (blocked if pending, approved, or rejected).
+    const searchEl = document.getElementById('extraCustomerSearch');
+    if (searchEl) searchEl.value = '';
+    populateExtraCustomerOptions('');
     document.getElementById('extraVisitReason').value = '';
     renderMyExtraRequests();
     document.getElementById('extraVisitModal').classList.remove('hidden');
@@ -730,6 +793,26 @@
     const code = document.getElementById('extraCustomerSelect').value;
     const cust = getMyCustomersAll().find(c => String(c.code) === String(code));
     if (!cust || !currentUser) return;
+
+    // Strictly ONE extra visit request per customer per day (whether pending, approved, or rejected)
+    const existingToday = DB.getExtraRequests().find(r =>
+      String(r.repCode) === String(currentUser.repCode) &&
+      String(r.customerCode) === String(cust.code) &&
+      r.visitDate === TODAY_ISO
+    );
+    if (existingToday) {
+      const isAr = I18N.getLang() === 'ar';
+      const stLbl = existingToday.status === 'approved'
+        ? (isAr ? 'تمت الموافقة عليه' : 'Approved')
+        : (existingToday.status === 'rejected' ? (isAr ? 'تم رفضه' : 'Rejected') : (isAr ? 'معلّق بانتظار المشرف' : 'Pending'));
+      CAM_UTILS.playScanBeep(false);
+      showToast(isAr
+        ? `⚠️ سبق رفع طلب زيارة إضافية لهذا العميل اليوم (${stLbl}) — يُسمح برفع الطلب مرة واحدة فقط للعميل في اليوم`
+        : `⚠️ Extra visit request already submitted for this customer today (${stLbl}) — only 1 request per customer per day is allowed.`
+      );
+      return;
+    }
+
     const reason = document.getElementById('extraVisitReason').value.trim();
 
     DB.saveExtraRequest({
@@ -822,7 +905,11 @@
       else if (isInside) statusHtml = `<span class="pill green">${I18N.t('route_status_inside', { dist })}</span>`;
       else if (dist !== null) statusHtml = `<span class="pill yellow">${dist >= 1000 ? (dist / 1000).toFixed(1) + ' ' + I18N.t('km') : dist + ' ' + I18N.t('meters')}</span>`;
 
-      const extraBadge = c.isExtra ? `<span class="pill yellow">${I18N.t('route_extra_badge')}</span>` : '';
+      const extraBadge = c.isExtra
+        ? (c.afterRouteOnly
+          ? `<span class="pill yellow">⭐ إضافية • ⏳ بشرط إكمال خط السير</span>`
+          : `<span class="pill green">⭐ إضافية • ✅ موافقة فورية</span>`)
+        : '';
 
       const enterBtnClass = isInside ? 'btn-secondary' : 'btn-primary';
       const enterBtnStyle = isInside
@@ -862,7 +949,8 @@
   }
 
   function attemptEnterCustomer(cust) {
-    const isAdminPreview = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(currentUser.repCode) === '9999');
+    // Designer test account (9999) allows Mock GPS in gps-guard.js, while keeping customers LOCKED by the real 150m geofence!
+    const isAdminPreview = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
     if (isAdminPreview) {
       activeCustomer = cust;
       CAM_UTILS.playScanBeep(true);

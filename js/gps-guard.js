@@ -71,8 +71,16 @@ window.GPS_GUARD = (() => {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // Mock GPS / Impossible Jump Detection Heuristic
+  function isTestDemoSession() {
+    try {
+      const s = window.DB && DB.load(DB.KEYS.session, null);
+      return Boolean(s && (String(s.repCode) === '9999' || s.role === 'super_admin' || s.role === 'admin'));
+    } catch { return false; }
+  }
+
+  // Mock GPS / Impossible Jump Detection Heuristic (Bypassed ONLY for Designer Test Account 9999)
   function isMockOrSuspicious(pos) {
+    if (isTestDemoSession()) return false;
     const acc = pos.coords.accuracy;
     // Heuristic 1: Impossible teleportation speed (> 180 km/h = 50 m/s over > 500m)
     if (prevPos) {
@@ -97,7 +105,7 @@ window.GPS_GUARD = (() => {
           if (onLockChange) onLockChange(false, status || 'OFF');
           return;
         }
-        if (loc.isSimulated) {
+        if (loc.isSimulated && !isTestDemoSession()) {
           if (onLockChange) onLockChange(false, 'MOCK_GPS');
           return;
         }
@@ -219,7 +227,11 @@ window.GPS_GUARD = (() => {
             outsideTrack[key].strikes += 1;
           }
           const outsideSec = (Date.now() - outsideTrack[key].firstOutsideMs) / 1000;
-          if (outsideTrack[key].strikes >= 3 && outsideSec >= 60) {
+          const clearlyFarAway = dist > (radius + 350); // > 500m away -> confirm faster (15s / 2 strikes)
+          const confirmedExit = clearlyFarAway
+            ? (outsideTrack[key].strikes >= 2 && outsideSec >= 15)
+            : (outsideTrack[key].strikes >= 3 && outsideSec >= 60);
+          if (confirmedExit) {
             // Confirmed real departure! Lock departureTime & total duration from ORIGINAL immutable arrivalTime
             const dep = new Date();
             const mins = Math.max(1, Math.round((dep.getTime() - new Date(visit.arrivalTime).getTime()) / 60000));

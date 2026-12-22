@@ -1,7 +1,7 @@
 {
-  "minVersion": 16,
-  "latestVersion": 16,
+  "minVersion": 17,
+  "latestVersion": 17,
   "apkUrl": "https://bclass-app.pages.dev/RoutePlan.apk",
-  "messageAr": "يتوفر تحديث (الإصدار 16 — نغمة الإشعارات الرسمية الجديدة لـ Route Plan). اضغط تحديث الآن.",
-  "messageEn": "Update (v16 — official Route Plan notification chime) is ready. Tap Update Now."
+  "messageAr": "يتوفر تحديث مهم (الإصدار 17 — تفعيل إشعارات المشرفين بالخلفية + تحسين الجداول والتكبير باليد + تصميم موحد + تصدير خط السير + حذف الإضافية بعد 6 ساعات). يرجى التحديث الآن.",
+  "messageEn": "Important update (v17 — supervisor background push alerts, pinch-to-zoom mobile tables, unified login/UI, cloud Excel exports, 6h extra visit expiry) is ready. Please update now."
 }

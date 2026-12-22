@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <title>لوحة تحكم الإدارة | Route Plan</title>
   <link rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,10 +41,6 @@
         <div id="admLoginErr" class="pill red hidden" style="width:100%;justify-content:center;margin-bottom:10px;" data-i18n="login_error"></div>
         <button type="submit" class="btn-primary" style="width:100%;" data-i18n="login_btn"></button>
       </form>
-
-      <div style="text-align:center;margin-top:14px;">
-        <a href="index.html" class="muted" style="text-decoration:none;" data-i18n="admin_open_rep"></a>
-      </div>
     </div>
     <div class="quiet-signature on-dark">By Osama Al-Safaani</div>
   </div>
@@ -74,8 +70,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <a href="index.html" class="btn-ghost" style="text-align:center;text-decoration:none;background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.2);" data-i18n="admin_open_rep"></a>
-        <button class="btn-danger" id="btnAdminLogout" data-i18n="logout"></button>
+        <button class="btn-danger" id="btnAdminLogout" style="width:100%;" data-i18n="logout"></button>
         <div class="quiet-signature on-dark" style="padding:4px 0 0;">By Osama Al-Safaani</div>
       </div>
     </aside>
@@ -310,8 +305,32 @@
               </div>
               <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 <button type="button" class="btn-outline" id="btnSettingsUseMyGps" style="flex:1;">📍 استخدام موقعي الحالي</button>
+                <button type="button" class="btn-danger" id="btnSettingsClearCustLoc" style="flex:1;">🗑️ تفريغ الموقع (إعادة تعيين من المندوب)</button>
                 <button type="button" class="btn-primary" id="btnSettingsSaveCustLoc" style="flex:1;">💾 حفظ وتحديث الموقع فوراً ✓</button>
               </div>
+            </div>
+          </div>
+
+          <!-- Cloud Route Plan & Reports Excel Export Hub (Collapsed by default) -->
+          <div class="panel-card" id="settingsExportsCard">
+            <div class="panel-head" data-acc-toggle="settingsExportsBody" style="cursor:pointer;margin-bottom:0;user-select:none;" title="اضغط للفتح أو الطي">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="acc-chev" style="font-size:0.85rem;color:var(--muted);">▼</span>
+                <div>
+                  <h2>📥 تحميل خط السير والتقارير من السحابة (Excel)</h2>
+                  <p class="muted">تنزيل خط السير الفعلي الحالي مع إحداثيات GPS وكافة التقارير بصيغة Excel مباشرة</p>
+                </div>
+              </div>
+              <span class="pill blue">Excel</span>
+            </div>
+            <div id="settingsExportsBody" class="hidden" style="margin-top:14px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+                <button type="button" class="btn-primary" id="btnDlCloudRoute">🗺️ تحميل خط السير الحالي كامل (Excel)</button>
+                <button type="button" class="btn-secondary" id="btnDlAllVisits">📋 تحميل تقرير الزيارات الشامل</button>
+                <button type="button" class="btn-outline" id="btnDlCoverageCloud">📊 تحميل تقرير التغطية الشهرية</button>
+                <button type="button" class="btn-outline" id="btnDlExtraReqsCloud">✋ تحميل سجل الزيارات الإضافية</button>
+              </div>
+              <p class="muted" style="margin-top:10px;font-size:0.78rem;">يتم سحب أحدث نسخة مباشرة من السحابة قبل التنزيل • يعرض بيانات فريقك فقط (أو جميع الفرق للمدير العام)</p>
             </div>
           </div>
 
@@ -771,6 +790,8 @@
   <script src="./js/i18n.js"></script>
   <script src="./js/db-offline.js"></script>
   <script src="./js/native-push.js"></script>
+  <script src="./js/pull-to-refresh.js"></script>
+  <script src="./js/mobile-table-zoom.js"></script>
   <script src="./js/admin-app.js"></script>
 </body>
 </html>

@@ -524,7 +524,8 @@ body.admin-body .pill.blue { background: var(--ms-info-s); color: var(--ms-navy)
 
 .admin-table td {
   white-space: normal;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 /* Shrink-wrap compact columns tightly to their content */
@@ -645,8 +646,114 @@ body.admin-body .pill.blue { background: var(--ms-info-s); color: var(--ms-navy)
   .kpi-box .val { font-size: 1.45rem; }
   .exec-hero { padding: 18px 16px; border-radius: 18px; }
   .exec-hero-title { font-size: 1.12rem; }
-  .panel-card { padding: 14px 12px; border-radius: 16px; }
+  .panel-card { padding: 12px 8px; border-radius: 14px; }
+  /* Fit-to-Phone + Crisp Pinch-to-Zoom Tables exclusively for Mobile Supervisor App */
+  .table-scroll {
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    position: relative;
+    background: #ffffff;
+  }
+  .admin-table {
+    font-size: 0.72rem;
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+    color: #0f172a;
+  }
+  .admin-table th, .admin-table td {
+    padding: 5px 6px;
+    line-height: 1.32;
+    border-bottom: 1px solid #d5dbe8;
+    border-inline-end: 1px solid #edf1f7;
+    vertical-align: middle;
+  }
+  .admin-table th {
+    font-size: 0.70rem;
+    font-weight: 700;
+    background: #eef2f9;
+    color: #121852;
+    white-space: nowrap;
+  }
+  .admin-table td:not(.col-fit) {
+    min-width: 105px;
+    max-width: 195px;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  .admin-table td.mono {
+    direction: ltr;
+    unicode-bidi: isolate;
+    white-space: nowrap;
+  }
+  .admin-table th.col-fit,
+  .admin-table td.col-fit {
+    width: auto;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .admin-table .pill {
+    padding: 2px 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+  .admin-table button,
+  .admin-table .btn-outline,
+  .admin-table .btn-ghost,
+  .admin-table .btn-primary,
+  .admin-table .btn-danger {
+    padding: 4px 8px !important;
+    font-size: 0.72rem !important;
+    border-radius: 8px !important;
+  }
+  .mobile-zoom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 4px 8px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    font-size: 0.72rem;
+    color: #334155;
+    font-weight: 600;
+  }
+  .mobile-zoom-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    direction: ltr;
+  }
+  .mobile-zoom-btns button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #121852;
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    min-height: 24px;
+  }
+  .rep-prog-wrap { min-width: 96px; gap: 6px; }
+  .filters-row { gap: 6px; padding: 8px 8px !important; }
+  .filters-row .input-field,
+  .filters-row button {
+    font-size: 0.74rem;
+    padding: 6px 9px;
+    min-width: 0 !important;
+  }
+  .filters-row select.input-field { flex: 1 1 140px; }
+  .filters-row input[type="date"].input-field { flex: 1 1 130px; }
 }
+
+.mobile-zoom-bar { display: none; }
 
 .nav-badge {
   background: var(--ms-bad);

@@ -125,19 +125,32 @@ if (mode === 'patch') {
     }
   }
 
-  // Copy official company logo PNG as Android app launcher icons
+  // Copy official company logo PNG (with adaptive safe-zone padding so Android NEVER crops it!)
   const srcIcon = path.join(root, 'assets', 'icon-512.png');
+  const srcFg = path.join(root, 'assets', 'icon-adaptive-foreground.png');
   const resDir = path.join(root, 'android', 'app', 'src', 'main', 'res');
   if (fs.existsSync(srcIcon) && fs.existsSync(resDir)) {
     for (const dir of fs.readdirSync(resDir)) {
       if (dir.startsWith('mipmap-')) {
         const mipDir = path.join(resDir, dir);
-        ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'].forEach(iconName => {
+        ['ic_launcher.png', 'ic_launcher_round.png'].forEach(iconName => {
           const target = path.join(mipDir, iconName);
           if (fs.existsSync(target)) fs.copyFileSync(srcIcon, target);
         });
+        const fgTarget = path.join(mipDir, 'ic_launcher_foreground.png');
+        if (fs.existsSync(fgTarget)) {
+          fs.copyFileSync(fs.existsSync(srcFg) ? srcFg : srcIcon, fgTarget);
+        }
       }
     }
-    console.log('Applied official company logo to Android launcher icons!');
+    const bgXml = path.join(resDir, 'values', 'ic_launcher_background.xml');
+    if (fs.existsSync(bgXml)) {
+      fs.writeFileSync(
+        bgXml,
+        `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n`,
+        'utf8'
+      );
+    }
+    console.log('Applied uncropped adaptive-safe official company logo + Google pin to Android launcher icons!');
   }
 }

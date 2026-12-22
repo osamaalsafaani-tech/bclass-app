@@ -69,7 +69,7 @@ if (mode === 'patch') {
     if (!xml.includes('default_notification_channel_id')) {
       xml = xml.replace(
         '</application>',
-        `        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="routeplan_alerts" />\n    </application>`
+        `        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="routeplan_chime_v3" />\n    </application>`
       );
     }
     fs.writeFileSync(manifestPath, xml, 'utf8');
@@ -91,6 +91,38 @@ if (mode === 'patch') {
     fs.mkdirSync(rawDir, { recursive: true });
     fs.copyFileSync(sndSrc, path.join(rawDir, 'routeplan_alert.wav'));
     console.log('Copied routeplan_alert.wav to android/app/src/main/res/raw/!');
+  }
+
+  // Enable native Android WebView pinch-to-zoom on MainActivity.java (for future APK builds)
+  const appJavaRoot = path.join(root, 'android', 'app', 'src', 'main', 'java');
+  function findMainActivity(dir) {
+    if (!fs.existsSync(dir)) return null;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const hit = findMainActivity(full);
+        if (hit) return hit;
+      } else if (entry.name === 'MainActivity.java') {
+        return full;
+      }
+    }
+    return null;
+  }
+  const mainActPath = findMainActivity(appJavaRoot);
+  if (mainActPath) {
+    let java = fs.readFileSync(mainActPath, 'utf8');
+    if (!java.includes('setBuiltInZoomControls')) {
+      java = java.replace(
+        'import com.getcapacitor.BridgeActivity;',
+        'import android.os.Bundle;\nimport android.webkit.WebSettings;\nimport com.getcapacitor.BridgeActivity;'
+      );
+      java = java.replace(
+        /public class MainActivity extends BridgeActivity\s*\{/,
+        `public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        if (getBridge() != null && getBridge().getWebView() != null) {\n            WebSettings s = getBridge().getWebView().getSettings();\n            s.setSupportZoom(true);\n            s.setBuiltInZoomControls(true);\n            s.setDisplayZoomControls(false);\n        }\n    }`
+      );
+      fs.writeFileSync(mainActPath, java, 'utf8');
+      console.log('Enabled native WebView pinch-to-zoom in MainActivity.java!');
+    }
   }
 
   // Copy official company logo PNG as Android app launcher icons

@@ -84,6 +84,15 @@ if (mode === 'patch') {
     console.log('Copied google-services.json to android/app/google-services.json!');
   }
 
+  // Copy official Route Plan custom notification chime (#3) into android/app/src/main/res/raw/
+  const sndSrc = path.join(root, 'assets', 'sounds', 'routeplan_alert.wav');
+  const rawDir = path.join(root, 'android', 'app', 'src', 'main', 'res', 'raw');
+  if (fs.existsSync(sndSrc) && fs.existsSync(path.dirname(rawDir))) {
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.copyFileSync(sndSrc, path.join(rawDir, 'routeplan_alert.wav'));
+    console.log('Copied routeplan_alert.wav to android/app/src/main/res/raw/!');
+  }
+
   // Copy official company logo PNG as Android app launcher icons
   const srcIcon = path.join(root, 'assets', 'icon-512.png');
   const resDir = path.join(root, 'android', 'app', 'src', 'main', 'res');

@@ -40,18 +40,15 @@
 
   const ADMIN_SESSION_KEY = 'bclass_admin_user_v1';
   const ADMIN_LAST_USER_KEY = 'bclass_admin_last_user_v1';
+  const LIVE_START_DATE = '2026-12-20';
+  let knownPendingIds = new Set();
+  let adminPollTimer = null;
+  let uploadedLogoDataUrl = '';
+  let editingOriginalUsername = null;
 
   // Prefill last used username
   const lastAdmU = localStorage.getItem(ADMIN_LAST_USER_KEY);
   if (lastAdmU) document.getElementById('admUser').value = lastAdmU;
-
-  try {
-    const savedAdm = localStorage.getItem(ADMIN_SESSION_KEY) || sessionStorage.getItem(ADMIN_SESSION_KEY);
-    if (savedAdm) {
-      currentAdminUser = JSON.parse(savedAdm);
-      openWorkspace();
-    }
-  } catch {}
 
   function persistAdminLogin(userObj) {
     currentAdminUser = userObj;
@@ -80,22 +77,30 @@
       return;
     }
 
-    const findAdmin = () => DB.getUsers().find(x =>
+    const findUser = () => DB.getUsers().find(x =>
       (String(x.username).toLowerCase() === u || String(x.email || '').toLowerCase() === u || String(x.repCode || '').toLowerCase() === u) &&
       String(x.password) === p &&
-      (x.role === 'super_admin' || x.role === 'admin' || x.role === 'supervisor') &&
       x.isActive !== false
     );
 
-    let ok = findAdmin();
+    let ok = findUser();
     if (!ok && navigator.onLine && DB.isCloudReady()) {
       showToast('جاري التحقق من الحساب عبر السحابة...');
       await DB.pullAllFromCloud();
-      ok = findAdmin();
+      ok = findUser();
     }
 
     if (!ok) {
       document.getElementById('admLoginErr').classList.remove('hidden');
+      return;
+    }
+    // Single unified app: route strictly by account role!
+    if (ok.role === 'rep') {
+      document.getElementById('admLoginErr').classList.add('hidden');
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      DB.save(DB.KEYS.session, ok);
+      window.location.href = 'index.html';
       return;
     }
     persistAdminLogin(ok);
@@ -108,8 +113,16 @@
     localStorage.removeItem(ADMIN_SESSION_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     localStorage.removeItem(DB.KEYS.session);
-    workspace.classList.add('hidden');
-    loginGate.classList.remove('hidden');
+    const isAppOrMobile = Boolean(
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      window.innerWidth <= 860
+    );
+    if (isAppOrMobile) {
+      window.location.href = 'index.html';
+    } else {
+      workspace.classList.add('hidden');
+      loginGate.classList.remove('hidden');
+    }
   });
 
   function openWorkspace() {
@@ -132,6 +145,11 @@
       ? `👑 ${currentAdminUser.fullName}`
       : `🛡️ مشرف: ${currentAdminUser.fullName}`;
 
+    const dtVisitEl = document.getElementById('fltVisitDate');
+    if (dtVisitEl) {
+      dtVisitEl.value = getLocalTodayISO();
+      delete dtVisitEl.dataset.userPicked;
+    }
     initFilters();
     renderAll();
     startAdminLiveWatcher();
@@ -165,8 +183,6 @@
   }
 
   // ==================== LIVE EXTRA REQUEST NOTIFICATIONS FOR SUPERVISOR ====================
-  let knownPendingIds = new Set();
-  let adminPollTimer = null;
 
   function playAdminChime() {
     try {
@@ -304,7 +320,10 @@
 
   document.getElementById('btnVisitsToday')?.addEventListener('click', () => {
     const dEl = document.getElementById('fltVisitDate');
-    if (dEl) dEl.value = getLocalTodayISO();
+    if (dEl) {
+      dEl.value = getLocalTodayISO();
+      delete dEl.dataset.userPicked;
+    }
     renderScheduledTodayTable();
     renderVisitsTable();
   });
@@ -343,7 +362,19 @@
       document.querySelectorAll('[data-atab]').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.admin-section').forEach(s => s.classList.toggle('active', s.id === `asec-${t}`));
       const titleEl = document.getElementById('adminSectionTitle');
-      if (titleEl) titleEl.textContent = btn.textContent;
+      if (titleEl) {
+        const labelSpan = btn.querySelector('[data-i18n]');
+        titleEl.textContent = labelSpan ? labelSpan.textContent : btn.textContent.trim();
+      }
+      if (t === 'visits') {
+        const dEl = document.getElementById('fltVisitDate');
+        if (dEl && (!dEl.value || !dEl.dataset.userPicked)) {
+          dEl.value = getLocalTodayISO();
+        }
+        renderExtraRequestsTable();
+        renderScheduledTodayTable();
+        renderMonthlyCoverageTable();
+      }
     });
   });
 
@@ -507,8 +538,6 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  const LIVE_START_DATE = '2026-12-20';
-
   function getUnifiedVisitRows() {
     const targetDate = document.getElementById('fltVisitDate')?.value || getLocalTodayISO();
     const isPastPreLaunch = targetDate < LIVE_START_DATE;
@@ -662,11 +691,12 @@
       }
       const pins = DB.getCustomerPins();
       const pin = pins[String(row.customerCode)];
-      const effLat = pin?.lat || row.lat;
-      const effLng = pin?.lng || row.lng;
+      const isPinCleared = Boolean(pin && (pin.cleared || (Number(pin.lat) === 0 && Number(pin.lng) === 0)));
+      const effLat = isPinCleared ? null : (pin?.lat || row.lat);
+      const effLng = isPinCleared ? null : (pin?.lng || row.lng);
       const mapUrl = (effLat && effLng)
         ? `<a href="https://www.google.com/maps?q=${effLat},${effLng}" target="_blank" class="pill blue" style="text-decoration:none;">🗺️ الموقع</a>`
-        : '<span class="muted">—</span>';
+        : (isPinCleared ? '<span class="pill yellow">📍 بانتظار المندوب</span>' : '<span class="muted">—</span>');
       return `
         <tr style="background:${isDone ? '#f0fdf4' : '#ffffff'};">
           <td class="col-fit">${idx + 1}</td>
@@ -712,9 +742,10 @@
     if (!code) return;
     const pins = DB.getCustomerPins();
     const pin = pins[String(code)];
+    const isCleared = Boolean(pin && (pin.cleared || (Number(pin.lat) === 0 && Number(pin.lng) === 0)));
     const cust = (DB.getRoutes().customers || []).find(c => String(c.code) === String(code));
-    document.getElementById('settingsLocLat').value = pin?.lat || cust?.lat || '';
-    document.getElementById('settingsLocLng').value = pin?.lng || cust?.lng || '';
+    document.getElementById('settingsLocLat').value = isCleared ? '' : (pin?.lat || cust?.lat || '');
+    document.getElementById('settingsLocLng').value = isCleared ? '' : (pin?.lng || cust?.lng || '');
     document.getElementById('settingsLocPaste').value = '';
   });
 
@@ -740,22 +771,37 @@
     );
   });
 
+  document.getElementById('btnSettingsClearCustLoc')?.addEventListener('click', async () => {
+    const code = document.getElementById('settingsLocCustomerSelect')?.value;
+    if (!code) { showToast('اختر العميل أولاً'); return; }
+    DB.clearCustomerPin(code);
+    document.getElementById('settingsLocLat').value = '';
+    document.getElementById('settingsLocLng').value = '';
+    document.getElementById('settingsLocPaste').value = '';
+    await DB.flushSyncQueue();
+    renderScheduledTodayTable();
+    showToast(`📍 تم تفريغ موقع العميل #${code} — سيفتح للمندوب أول زيارة ليعتمد موقعه الجديد بشكل دائم!`);
+  });
+
   document.getElementById('btnSettingsSaveCustLoc')?.addEventListener('click', async () => {
     const code = document.getElementById('settingsLocCustomerSelect')?.value;
-    const lat = parseFloat(document.getElementById('settingsLocLat')?.value);
-    const lng = parseFloat(document.getElementById('settingsLocLng')?.value);
+    const rawLat = String(document.getElementById('settingsLocLat')?.value || '').trim();
+    const rawLng = String(document.getElementById('settingsLocLng')?.value || '').trim();
     if (!code) { showToast('اختر العميل أولاً'); return; }
-    if (isNaN(lat) || isNaN(lng)) { showToast('أدخل إحداثيات صحيحة أو الصق رابط خرائط قوقل'); return; }
+    // If supervisor emptied both Lat & Lng and clicked Save -> clear location so rep re-creates it on first visit!
+    if (!rawLat && !rawLng) {
+      DB.clearCustomerPin(code);
+      await DB.flushSyncQueue();
+      renderScheduledTodayTable();
+      showToast(`📍 تم تفريغ موقع العميل #${code} — سيفتح للمندوب أول زيارة ليعتمد موقعه الجديد بشكل دائم!`);
+      return;
+    }
+    const lat = parseFloat(rawLat);
+    const lng = parseFloat(rawLng);
+    if (isNaN(lat) || isNaN(lng)) { showToast('أدخل إحداثيات صحيحة أو افرغ الخانتين لإعادة التعيين من المندوب'); return; }
     const latFix = Number(lat.toFixed(6));
     const lngFix = Number(lng.toFixed(6));
     DB.setCustomerPin(code, latFix, lngFix);
-    const routeObj = DB.getRoutes();
-    if (routeObj && Array.isArray(routeObj.customers)) {
-      routeObj.customers.forEach(c => {
-        if (String(c.code) === String(code)) { c.lat = latFix; c.lng = lngFix; }
-      });
-      DB.saveRoutes(routeObj);
-    }
     await DB.flushSyncQueue();
     renderScheduledTodayTable();
     showToast(`✅ تم تحديث موقع العميل #${code} — سيسمع على جوال المندوب خلال ثوانٍ`);
@@ -839,12 +885,25 @@
       return;
     }
 
+    const allVisitsForExp = DB.getVisits();
     tbody.innerHTML = reqs.map(r => {
       const isAfterRoute = String(r.reason || '').includes('[AFTER_ROUTE]');
       const cleanReason = String(r.reason || '').replace(/\[AFTER_ROUTE\]/g, '').trim();
-      const cls = r.status === 'approved' ? 'green' : (r.status === 'rejected' ? 'red' : 'yellow');
+      const hasVisited = allVisitsForExp.some(v =>
+        String(v.repCode) === String(r.repCode) &&
+        String(v.customerCode) === String(r.customerCode) &&
+        v.visitDate === r.visitDate
+      );
+      const exp = DB.getExtraExpiryInfo(r, hasVisited);
+      const cls = r.status === 'approved' ? (exp.expired ? 'red' : 'green') : (r.status === 'rejected' ? 'red' : 'yellow');
       const lbl = r.status === 'approved'
-        ? (isAfterRoute ? 'موافقة (بعد خط السير) ✓' : 'موافقة فورية ✓')
+        ? (exp.expired
+          ? '⌛ منتهية (مضت 6 ساعات بدون زيارة)'
+          : (hasVisited
+            ? (isAfterRoute ? '✅ تمت الزيارة (بعد خط السير)' : '✅ تمت الزيارة (موافقة فورية)')
+            : (isAfterRoute
+              ? `موافقة (بعد خط السير) ✓ • متبقي ${exp.remainingLabel}`
+              : `موافقة فورية ✓ • متبقي ${exp.remainingLabel}`)))
         : (r.status === 'rejected' ? 'مرفوض ✕' : 'بانتظار الموافقة');
       // One-time irreversible decision: show Actions column ONLY when there is a pending request!
       const actionsTd = hasPending
@@ -1062,7 +1121,6 @@
   });
 
   // ==================== BRANDING & LOGO UPLOAD ====================
-  let uploadedLogoDataUrl = '';
   document.getElementById('brandLogoFile').addEventListener('change', (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1202,8 +1260,6 @@
       });
     });
   }
-
-  let editingOriginalUsername = null;
 
   function openUserModal(defaultRole = 'rep', existingUser = null) {
     editingOriginalUsername = existingUser ? existingUser.username : null;
@@ -1594,16 +1650,24 @@
     });
     const dtInput = document.getElementById('fltVisitDate');
     if (dtInput && !dtInput.value) dtInput.value = getLocalTodayISO();
-    if (dtInput) dtInput.onchange = renderScheduledTodayTable;
+    if (dtInput) {
+      dtInput.onchange = () => {
+        dtInput.dataset.userPicked = '1';
+        renderScheduledTodayTable();
+      };
+    }
     document.getElementById('fltVisitType').onchange = renderScheduledTodayTable;
 
     const exDtInput = document.getElementById('fltExtraReqDate');
     if (exDtInput && !exDtInput.value) exDtInput.value = getLocalTodayISO();
     if (exDtInput) exDtInput.onchange = renderExtraRequestsTable;
-    document.getElementById('btnExtraReqToday')?.addEventListener('click', () => {
-      if (exDtInput) exDtInput.value = getLocalTodayISO();
-      renderExtraRequestsTable();
-    });
+    const btnExToday = document.getElementById('btnExtraReqToday');
+    if (btnExToday) {
+      btnExToday.onclick = () => {
+        if (exDtInput) exDtInput.value = getLocalTodayISO();
+        renderExtraRequestsTable();
+      };
+    }
 
     const todayIso = getLocalTodayISO();
     const firstOfMonth = `${todayIso.slice(0, 7)}-01`;
@@ -1926,6 +1990,170 @@
     }
   }
 
+  function exportMultiSheet(sheets, filename) {
+    if (typeof XLSX === 'undefined') {
+      showToast('مكتبة Excel تتطلب اتصالاً بالإنترنت');
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    sheets.forEach(({ name, rows }) => {
+      const safeRows = (rows && rows.length > 0) ? rows : [{ 'ملاحظة': 'لا توجد بيانات' }];
+      const ws = XLSX.utils.json_to_sheet(safeRows);
+      XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+    });
+    XLSX.writeFile(wb, filename);
+  }
+
+  function formatDurationLabel(m) {
+    const totalM = Math.max(0, Math.round(Number(m) || 0));
+    if (totalM === 0) return '—';
+    if (totalM >= 60) {
+      const hrs = Math.floor(totalM / 60);
+      const remM = totalM % 60;
+      return remM > 0 ? `${hrs} ساعة و ${remM} دقيقة` : `${hrs} ساعة`;
+    }
+    return `${totalM} دقيقة`;
+  }
+
+  async function pullFreshBeforeExport() {
+    if (navigator.onLine && DB.isCloudReady()) {
+      showToast('جاري سحب أحدث بيانات من السحابة...');
+      await DB.pullAllFromCloud();
+      renderAll();
+    }
+  }
+
+  // 1) Download current live Route Plan (2 sheets: Customers+GPS & Full Schedule Dates)
+  document.getElementById('btnDlCloudRoute')?.addEventListener('click', async () => {
+    await pullFreshBeforeExport();
+    const repCodes = getVisibleRepCodeSet();
+    const repNameMap = {};
+    DB.getUsers().forEach(u => { if (u.repCode) repNameMap[String(u.repCode)] = u.fullName; });
+    const pins = DB.getCustomerPins();
+    const custs = (DB.getRoutes().customers || []).filter(c => isSuperAdmin() || repCodes.has(String(c.repCode)));
+    if (custs.length === 0) { showToast('لا يوجد خط سير متاح حالياً للتنزيل'); return; }
+
+    const todayIso = getLocalTodayISO();
+    const custRows = custs.map(c => {
+      const pin = pins[String(c.code)];
+      const isCleared = Boolean(pin && (pin.cleared || (Number(pin.lat) === 0 && Number(pin.lng) === 0)));
+      const lat = isCleared ? '' : (pin?.lat || c.lat || '');
+      const lng = isCleared ? '' : (pin?.lng || c.lng || '');
+      const pinStatus = isCleared ? 'بانتظار تعيين من المندوب' : ((lat && lng) ? 'محدد (GPS)' : 'غير محدد');
+      return {
+        'رقم المندوب': c.repCode,
+        'اسم المندوب': repNameMap[String(c.repCode)] || String(c.repCode),
+        'رقم العميل': c.code,
+        'اسم العميل': c.name,
+        'الحي': c.district || '',
+        'الشارع': c.street || '',
+        'خط العرض (Lat)': lat,
+        'خط الطول (Lng)': lng,
+        'حالة الموقع': pinStatus,
+        'عدد الزيارات المجدولة': Array.isArray(c.dates) ? c.dates.length : 0,
+        'أيام الزيارة': Array.isArray(c.dates) ? c.dates.slice().sort().join(', ') : '',
+        'التوقيع': 'By Osama Al-Safaani'
+      };
+    });
+
+    const schedRows = [];
+    custs.forEach(c => {
+      (Array.isArray(c.dates) ? c.dates : []).forEach(dt => {
+        schedRows.push({
+          'التاريخ': dt,
+          'رقم المندوب': c.repCode,
+          'اسم المندوب': repNameMap[String(c.repCode)] || String(c.repCode),
+          'رقم العميل': c.code,
+          'اسم العميل': c.name
+        });
+      });
+    });
+    schedRows.sort((a, b) => a['التاريخ'].localeCompare(b['التاريخ']) || String(a['رقم المندوب']).localeCompare(String(b['رقم المندوب'])));
+
+    exportMultiSheet([
+      { name: 'العملاء والمواقع', rows: custRows },
+      { name: 'جدول خط السير', rows: schedRows }
+    ], `RoutePlan_Cloud_Route_${todayIso}.xlsx`);
+    showToast(`✅ تم تحميل خط السير (${custRows.length} عميل | ${schedRows.length} موعد)`);
+  });
+
+  // 2) Download ALL visits recorded in the cloud
+  document.getElementById('btnDlAllVisits')?.addEventListener('click', async () => {
+    await pullFreshBeforeExport();
+    const repCodes = getVisibleRepCodeSet();
+    const visits = DB.getVisits()
+      .filter(v => isSuperAdmin() || repCodes.has(String(v.repCode)))
+      .slice()
+      .sort((a, b) => String(b.visitDate || '').localeCompare(String(a.visitDate || '')));
+    const rows = visits.map(v => ({
+      'التاريخ': v.visitDate || '',
+      'رقم المندوب': v.repCode || '',
+      'اسم المندوب': v.repName || '',
+      'رقم العميل': v.customerCode || '',
+      'اسم العميل': v.customerName || '',
+      'النوع': v.visitType === 'extra' ? 'إضافية' : 'مجدولة',
+      'وقت الدخول': v.arrivalTime ? new Date(v.arrivalTime).toLocaleTimeString() : '',
+      'وقت الخروج': v.departureTime ? new Date(v.departureTime).toLocaleTimeString() : '',
+      'إجمالي المدة': v.departureTime ? formatDurationLabel(v.durationMinutes || 1) : (v.durationMinutes > 0 ? formatDurationLabel(v.durationMinutes) : 'جارية'),
+      'المدة (دقيقة)': v.durationMinutes || 0,
+      'خط العرض': v.lat || '',
+      'خط الطول': v.lng || '',
+      'التوقيع': 'By Osama Al-Safaani'
+    }));
+    exportSheet(rows, 'AllVisits', `RoutePlan_All_Visits_${getLocalTodayISO()}.xlsx`);
+    showToast(`✅ تم تحميل تقرير الزيارات الشامل (${rows.length} زيارة)`);
+  });
+
+  // 3) Download Coverage Report from cloud
+  document.getElementById('btnDlCoverageCloud')?.addEventListener('click', async () => {
+    await pullFreshBeforeExport();
+    const { monthStr, filtered } = getMonthlyCoverageRows();
+    const rows = filtered.map(r => ({
+      'الفترة': monthStr,
+      'رقم المندوب': r.repCode,
+      'المندوب': r.repName,
+      'رقم العميل': r.customerCode,
+      'اسم العميل': r.customerName,
+      'المجدول بالفترة': r.schedInMonth,
+      'عدد الزيارات المنفذة': r.visitCount,
+      'تاريخ آخر زيارة': r.lastVisitDate || '',
+      'الحالة': r.visitCount > 0 ? 'تمت الزيارة' : 'لم يُزر بعد',
+      'التوقيع': 'By Osama Al-Safaani'
+    }));
+    exportSheet(rows, 'Coverage', `RoutePlan_Coverage_${getLocalTodayISO()}.xlsx`);
+    showToast(`✅ تم تحميل تقرير التغطية (${rows.length} عميل)`);
+  });
+
+  // 4) Download Extra Visit Requests log from cloud
+  document.getElementById('btnDlExtraReqsCloud')?.addEventListener('click', async () => {
+    await pullFreshBeforeExport();
+    const allVisits = DB.getVisits();
+    const reqs = getScopedExtraRequests().slice().sort((a, b) => String(b.visitDate || '').localeCompare(String(a.visitDate || '')));
+    const rows = reqs.map(r => {
+      const isAfter = String(r.reason || '').includes('[AFTER_ROUTE]');
+      const cleanReason = String(r.reason || '').replace(/\[AFTER_ROUTE\]/g, '').trim();
+      const hasVis = allVisits.some(v => String(v.repCode) === String(r.repCode) && String(v.customerCode) === String(r.customerCode) && v.visitDate === r.visitDate);
+      const exp = DB.getExtraExpiryInfo(r, hasVis);
+      const statusTxt = r.status === 'approved'
+        ? (exp.expired ? 'منتهية (6 ساعات بدون زيارة)' : (hasVis ? 'تمت الزيارة' : (isAfter ? 'موافقة بعد خط السير' : 'موافقة فورية')))
+        : (r.status === 'rejected' ? 'مرفوض' : 'بانتظار الموافقة');
+      return {
+        'التاريخ': r.visitDate || '',
+        'رقم المندوب': r.repCode || '',
+        'اسم المندوب': r.repName || '',
+        'رقم العميل': r.customerCode || '',
+        'اسم العميل': r.customerName || '',
+        'السبب': cleanReason,
+        'القرار والحالة': statusTxt,
+        'وقت الطلب': r.createdAt ? new Date(r.createdAt).toLocaleString() : '',
+        'وقت القرار': r.reviewedAt ? new Date(r.reviewedAt).toLocaleString() : '',
+        'التوقيع': 'By Osama Al-Safaani'
+      };
+    });
+    exportSheet(rows, 'ExtraRequests', `RoutePlan_Extra_Visits_${getLocalTodayISO()}.xlsx`);
+    showToast(`✅ تم تحميل سجل الزيارات الإضافية (${rows.length} طلب)`);
+  });
+
   document.getElementById('btnSendDailyEmailNow').addEventListener('click', async () => {
     const cfg = DB.getCloudConfig();
     const b = DB.getBranding();
@@ -2017,4 +2245,15 @@
     });
     exportSheet(rows, 'ShelfChecks', `Bclass_Shelf_Report_${I18N.getLang()}.xlsx`);
   });
+
+  // Restore saved admin/supervisor session AFTER all constants, state, and handlers are initialized
+  try {
+    const savedAdm = localStorage.getItem(ADMIN_SESSION_KEY) || sessionStorage.getItem(ADMIN_SESSION_KEY);
+    if (savedAdm) {
+      currentAdminUser = JSON.parse(savedAdm);
+      openWorkspace();
+    }
+  } catch (err) {
+    console.error('Failed to restore admin session:', err);
+  }
 })();

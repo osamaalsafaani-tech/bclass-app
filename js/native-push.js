@@ -18,21 +18,36 @@ window.NATIVE_PUSH = (() => {
     if (!window.DB || !DB.isCloudReady() || !navigator.onLine) return;
     const cfg = DB.getCloudConfig();
     if (!cfg || !cfg.url || !cfg.key) return;
+    const headers = {
+      apikey: cfg.key,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal'
+    };
+    if (String(cfg.key).startsWith('eyJ')) headers.Authorization = `Bearer ${cfg.key}`;
     try {
       await fetch(
         `${cfg.url.replace(/\/+$/, '')}/rest/v1/users?username=eq.${encodeURIComponent(String(user.username))}`,
         {
           method: 'PATCH',
-          headers: {
-            apikey: cfg.key,
-            Authorization: `Bearer ${cfg.key}`,
-            'Content-Type': 'application/json',
-            Prefer: 'return=minimal'
-          },
+          headers,
           body: JSON.stringify({ fcm_token: token })
         }
       );
     } catch {}
+  }
+
+  function getActiveStoredUser(fallback) {
+    try {
+      const admRaw = localStorage.getItem('bclass_admin_user_v1') || sessionStorage.getItem('bclass_admin_user_v1');
+      if (admRaw) return JSON.parse(admRaw);
+    } catch {}
+    try {
+      if (window.DB) {
+        const rep = DB.load(DB.KEYS.session, null);
+        if (rep) return rep;
+      }
+    } catch {}
+    return fallback;
   }
 
   async function registerForUser(user, onForegroundPush) {
@@ -66,7 +81,7 @@ window.NATIVE_PUSH = (() => {
           if (tok && tok.value) {
             cachedToken = tok.value;
             localStorage.setItem('rp_fcm_token', cachedToken);
-            const activeUser = (window.DB && (DB.load(DB.KEYS.session, null) || JSON.parse(localStorage.getItem('bclass_admin_session_v1') || 'null'))) || user;
+            const activeUser = getActiveStoredUser(user);
             saveTokenToCloud(activeUser, cachedToken);
           }
         });

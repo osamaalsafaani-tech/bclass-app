@@ -91,6 +91,11 @@ window.DB = (() => {
     if (fav && b.logoDataUrl) fav.href = b.logoDataUrl;
     const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
     if (appleIcon && b.logoDataUrl) appleIcon.href = b.logoDataUrl;
+    const ver = (window.BCLASS_CONFIG && window.BCLASS_CONFIG.appVersion) || 1;
+    const hasPush = Boolean(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications);
+    document.querySelectorAll('.quiet-signature').forEach(el => {
+      el.textContent = `By Osama Al-Safaani • v${ver}${hasPush ? ' 🔔' : ''}`;
+    });
   }
 
   // Users
@@ -186,15 +191,45 @@ window.DB = (() => {
   function getCustomerPins() { return load(KEYS.customerPins, {}); }
   function setCustomerPin(customerCode, lat, lng) {
     const pins = getCustomerPins();
-    pins[String(customerCode)] = { lat: Number(lat), lng: Number(lng), pinnedAt: new Date().toISOString() };
+    const latNum = Number(Number(lat).toFixed(6));
+    const lngNum = Number(Number(lng).toFixed(6));
+    pins[String(customerCode)] = { lat: latNum, lng: lngNum, cleared: false, pinnedAt: new Date().toISOString() };
     save(KEYS.customerPins, pins);
-    const routeCust = (getRoutes().customers || []).find(c => String(c.code) === String(customerCode));
+    const routeObj = getRoutes();
+    const routeCust = (routeObj.customers || []).find(c => String(c.code) === String(customerCode));
+    if (routeObj && Array.isArray(routeObj.customers)) {
+      routeObj.customers.forEach(c => {
+        if (String(c.code) === String(customerCode)) { c.lat = latNum; c.lng = lngNum; }
+      });
+      save(KEYS.routes, routeObj);
+    }
     enqueueSync('customers', 'upsert', {
       customer_code: String(customerCode),
       name_ar: routeCust?.name || `Customer ${customerCode}`,
       rep_code: String(routeCust?.repCode || ''),
-      lat: Number(lat),
-      lng: Number(lng)
+      lat: latNum,
+      lng: lngNum
+    }, 'customer_code');
+  }
+
+  function clearCustomerPin(customerCode) {
+    const pins = getCustomerPins();
+    pins[String(customerCode)] = { lat: 0, lng: 0, cleared: true, clearedAt: new Date().toISOString() };
+    save(KEYS.customerPins, pins);
+    const routeObj = getRoutes();
+    const routeCust = (routeObj.customers || []).find(c => String(c.code) === String(customerCode));
+    if (routeObj && Array.isArray(routeObj.customers)) {
+      routeObj.customers.forEach(c => {
+        if (String(c.code) === String(customerCode)) { c.lat = null; c.lng = null; }
+      });
+      save(KEYS.routes, routeObj);
+    }
+    enqueueSync('customers', 'upsert', {
+      customer_code: String(customerCode),
+      name_ar: routeCust?.name || `Customer ${customerCode}`,
+      rep_code: String(routeCust?.repCode || ''),
+      lat: 0,
+      lng: 0
     }, 'customer_code');
   }
 
@@ -408,7 +443,8 @@ window.DB = (() => {
           saveUsers(u.map(r => ({
             id: r.id, username: r.username, email: r.email || r.username, password: r.password, repCode: r.rep_code,
             fullName: r.full_name, role: r.role, supervisorUsername: r.supervisor_username || '',
-            isActive: r.is_active, browserOpens: r.browser_opens || 0, preferredLang: r.preferred_lang || 'ar'
+            isActive: r.is_active, browserOpens: r.browser_opens || 0, preferredLang: r.preferred_lang || 'ar',
+            fcmToken: r.fcm_token || ''
           })));
         }
       }
@@ -474,8 +510,12 @@ window.DB = (() => {
           custs.forEach(c => {
             if (c.customer_code) {
               cloudCustMap.set(String(c.customer_code), c);
-              if (c.lat && c.lng) {
-                pins[String(c.customer_code)] = { lat: Number(c.lat), lng: Number(c.lng) };
+              const cLat = Number(c.lat || 0);
+              const cLng = Number(c.lng || 0);
+              if (c.lat === null || c.lng === null || (cLat === 0 && cLng === 0)) {
+                pins[String(c.customer_code)] = { lat: 0, lng: 0, cleared: true };
+              } else {
+                pins[String(c.customer_code)] = { lat: cLat, lng: cLng, cleared: false };
               }
             }
           });
@@ -501,14 +541,16 @@ window.DB = (() => {
             if (!byKey.has(k)) {
               const meta = cloudCustMap.get(cc) || {};
               const locMeta = localCustMeta.get(cc) || {};
+              const pinState = getCustomerPins()[cc];
+              const isCleared = Boolean(pinState && pinState.cleared);
               byKey.set(k, {
                 repCode: rc,
                 code: cc,
                 name: meta.name_ar || locMeta.name || cc,
                 street: meta.street || locMeta.street || '',
                 district: meta.district || locMeta.district || '',
-                lat: meta.lat ? Number(meta.lat) : (locMeta.lat || null),
-                lng: meta.lng ? Number(meta.lng) : (locMeta.lng || null),
+                lat: isCleared ? null : (meta.lat ? Number(meta.lat) : (locMeta.lat || null)),
+                lng: isCleared ? null : (meta.lng ? Number(meta.lng) : (locMeta.lng || null)),
                 dayAr: locMeta.dayAr || '',
                 week: sr.week_num || locMeta.week || '',
                 dates: []
@@ -550,17 +592,35 @@ window.DB = (() => {
     }
   }
 
+  const EXTRA_VISIT_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+  function getExtraExpiryInfo(req, hasVisit = false) {
+    if (!req || req.status !== 'approved' || hasVisit) {
+      return { expired: false, remainingMs: 0, remainingLabel: '' };
+    }
+    const baseMs = new Date(req.reviewedAt || req.createdAt || Date.now()).getTime();
+    if (isNaN(baseMs)) return { expired: false, remainingMs: EXTRA_VISIT_TTL_MS, remainingLabel: '' };
+    const remainingMs = EXTRA_VISIT_TTL_MS - (Date.now() - baseMs);
+    if (remainingMs <= 0) return { expired: true, remainingMs: 0, remainingLabel: 'منتهية' };
+    const totalMins = Math.ceil(remainingMs / 60000);
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    const label = hrs > 0 ? (mins > 0 ? `${hrs} س و ${mins} د` : `${hrs} س`) : `${mins} د`;
+    return { expired: false, remainingMs, remainingLabel: label };
+  }
+
   window.addEventListener('online', () => { flushSyncQueue(); });
 
   return {
     KEYS, load, save,
+    EXTRA_VISIT_TTL_MS, getExtraExpiryInfo,
     getCloudConfig, setCloudConfig, isCloudReady,
     getBranding, saveBranding, applyBrandingToDOM,
     getUsers, saveUsers, upsertUser, deleteUser,
     getProducts, saveProducts,
     getRoutes, saveRoutes,
     getCustomerItems, saveCustomerItems,
-    getCustomerPins, setCustomerPin,
+    getCustomerPins, setCustomerPin, clearCustomerPin,
     getVisits, saveVisit,
     getPhotos, savePhoto,
     getShelfChecks, saveShelfCheck,

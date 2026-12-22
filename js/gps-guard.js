@@ -71,16 +71,8 @@ window.GPS_GUARD = (() => {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  function isTestDemoSession() {
-    try {
-      const s = window.DB && DB.load(DB.KEYS.session, null);
-      return Boolean(s && (String(s.repCode) === '9999' || s.role === 'super_admin' || s.role === 'admin'));
-    } catch { return false; }
-  }
-
-  // Mock GPS / Impossible Jump Detection Heuristic (Bypassed ONLY for Designer Test Account 9999)
+  // Mock GPS / Impossible Jump Detection Heuristic (Strictly enforced for ALL users)
   function isMockOrSuspicious(pos) {
-    if (isTestDemoSession()) return false;
     const acc = pos.coords.accuracy;
     // Heuristic 1: Impossible teleportation speed (> 180 km/h = 50 m/s over > 500m)
     if (prevPos) {
@@ -105,7 +97,7 @@ window.GPS_GUARD = (() => {
           if (onLockChange) onLockChange(false, status || 'OFF');
           return;
         }
-        if (loc.isSimulated && !isTestDemoSession()) {
+        if (loc.isSimulated) {
           if (onLockChange) onLockChange(false, 'MOCK_GPS');
           return;
         }
@@ -159,9 +151,10 @@ window.GPS_GUARD = (() => {
 
     todayCustomers.forEach(c => {
       const pin = pins[String(c.code)];
+      if (pin && (pin.cleared || (Number(pin.lat) === 0 && Number(pin.lng) === 0))) return;
       const lat = (pin && pin.lat) ? pin.lat : c.lat;
       const lng = (pin && pin.lng) ? pin.lng : c.lng;
-      if (!lat || !lng) return;
+      if (!lat || !lng || (Number(lat) === 0 && Number(lng) === 0)) return;
 
       const dist = Math.round(distanceMeters(currentPos.lat, currentPos.lng, Number(lat), Number(lng)));
       const acc = Number(currentPos.accuracy || 0);

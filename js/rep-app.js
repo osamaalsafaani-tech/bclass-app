@@ -13,15 +13,15 @@
       const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) return false;
       const info = await res.json();
-      if (info && Number(info.minVersion || 0) > localVer) {
+      const isNativeMissingPush = Boolean(
+        window.Capacitor &&
+        typeof window.Capacitor.isNativePlatform === 'function' &&
+        window.Capacitor.isNativePlatform() &&
+        !(window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications)
+      );
+      if (isNativeMissingPush || (info && Number(info.minVersion || 0) > localVer)) {
         const msgEl = document.getElementById('forceUpdateMsg');
         const linkEl = document.getElementById('btnForceUpdateLink');
-        const isNativeMissingPush = Boolean(
-          window.Capacitor &&
-          typeof window.Capacitor.isNativePlatform === 'function' &&
-          window.Capacitor.isNativePlatform() &&
-          !(window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications)
-        );
         const isLiveAutoUpdate = location.hostname === 'bclass-app.pages.dev' && !isNativeMissingPush;
         if (msgEl) {
           msgEl.textContent = isLiveAutoUpdate
@@ -164,6 +164,12 @@
       updated = true;
 
       if (r.status === 'approved') {
+        const hasVisited = DB.getVisits().some(v =>
+          String(v.repCode) === String(r.repCode) &&
+          String(v.customerCode) === String(r.customerCode) &&
+          v.visitDate === r.visitDate
+        );
+        if (DB.getExtraExpiryInfo(r, hasVisited).expired) return;
         CAM_UTILS.playScanBeep(true);
         const afterRoute = String(r.reason || '').includes('[AFTER_ROUTE]');
         showInAppBanner(
@@ -466,8 +472,8 @@
     DB.save(DB.KEYS.session, found);
     if (found.preferredLang) I18N.applyLang(found.preferredLang, false);
 
-    // If a Supervisor logs in from the mobile app (RoutePlan.apk / PWA), open the Mobile Supervisor Dashboard directly!
-    if (found.role === 'supervisor') {
+    // Single unified app: Supervisors & Admins open the Management Dashboard automatically!
+    if (found.role === 'supervisor' || found.role === 'super_admin' || found.role === 'admin') {
       localStorage.setItem('bclass_admin_user_v1', JSON.stringify(found));
       localStorage.setItem('bclass_admin_last_user_v1', found.username || '');
       window.location.href = 'admin.html';
@@ -479,7 +485,7 @@
   });
 
   function openAuthenticatedShell() {
-    if (currentUser && currentUser.role === 'supervisor') {
+    if (currentUser && (currentUser.role === 'supervisor' || currentUser.role === 'super_admin' || currentUser.role === 'admin')) {
       localStorage.setItem('bclass_admin_user_v1', JSON.stringify(currentUser));
       window.location.href = 'admin.html';
       return;
@@ -555,20 +561,11 @@
   document.getElementById('btnShelfBack').addEventListener('click', () => showScreen(shelfReturnScreen));
 
   // ==================== ROUTE PLAN HELPERS (DATA ISOLATION PER REP) ====================
-  function getTestDemoCustomers(dateIso) {
-    return [
-      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', street: 'موقع التجربة الفعلي', dates: [dateIso || TODAY_ISO] },
-      { repCode: '9999', code: '999902', name: 'عميل تجريبي 2 — للزيارة الإضافية', district: 'الرياض', street: 'اختبار الزيارة الإضافية', dates: [] }
-    ];
-  }
-
   function getMyCustomersAll() {
     if (!currentUser) return [];
-    const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
-    const baseList = (routeData.customers || []).filter(c =>
-      isTestDemo || currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)
+    const list = (routeData.customers || []).filter(c =>
+      currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)
     );
-    const list = isTestDemo ? [...getTestDemoCustomers(TODAY_ISO), ...baseList] : baseList;
     // Deduplicate by customer code
     const map = new Map();
     list.forEach(c => { if (!map.has(String(c.code))) map.set(String(c.code), c); });
@@ -577,19 +574,22 @@
 
   function getCustomersForDate(dateIso) {
     if (!currentUser) return [];
-    const isTestDemo = currentUser && String(currentUser.repCode) === '9999';
-    const scheduled = isTestDemo
-      ? [getTestDemoCustomers(dateIso)[0]]
-      : (routeData.customers || []).filter(c =>
-          (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
-          Array.isArray(c.dates) && c.dates.includes(dateIso)
-        );
-    // Include ONLY Admin-approved extra visits for this date!
-    const approvedExtras = DB.getExtraRequests().filter(r =>
-      r.status === 'approved' &&
-      r.visitDate === dateIso &&
-      (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(r.repCode) === String(currentUser.repCode))
+    const scheduled = (routeData.customers || []).filter(c =>
+      (currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(c.repCode) === String(currentUser.repCode)) &&
+      Array.isArray(c.dates) && c.dates.includes(dateIso)
     );
+    // Include ONLY Admin-approved extra visits for this date (auto-removed if unvisited after 6 hours!)
+    const allVisits = DB.getVisits();
+    const approvedExtras = DB.getExtraRequests().filter(r => {
+      if (r.status !== 'approved' || r.visitDate !== dateIso) return false;
+      if (!(currentUser.role === 'super_admin' || currentUser.role === 'admin' || String(r.repCode) === String(currentUser.repCode))) return false;
+      const hasVisited = allVisits.some(v =>
+        String(v.repCode) === String(r.repCode) &&
+        String(v.customerCode) === String(r.customerCode) &&
+        v.visitDate === dateIso
+      );
+      return !DB.getExtraExpiryInfo(r, hasVisited).expired;
+    });
     if (approvedExtras.length > 0) {
       const existing = new Set(scheduled.map(c => String(c.code)));
       const myAll = getMyCustomersAll();
@@ -597,9 +597,16 @@
         if (!existing.has(String(req.customerCode))) {
           const baseCust = myAll.find(c => String(c.code) === String(req.customerCode));
           const afterRoute = String(req.reason || '').includes('[AFTER_ROUTE]');
+          const hasVisited = allVisits.some(v =>
+            String(v.repCode) === String(req.repCode) &&
+            String(v.customerCode) === String(req.customerCode) &&
+            v.visitDate === dateIso
+          );
+          const expInfo = DB.getExtraExpiryInfo(req, hasVisited);
+          const extraMeta = { isExtra: true, afterRouteOnly: afterRoute, extraReq: req, extraRemainingLabel: expInfo.remainingLabel };
           scheduled.push(baseCust
-            ? { ...baseCust, isExtra: true, afterRouteOnly: afterRoute }
-            : { repCode: req.repCode, code: req.customerCode, name: req.customerName, isExtra: true, afterRouteOnly: afterRoute }
+            ? { ...baseCust, ...extraMeta }
+            : { repCode: req.repCode, code: req.customerCode, name: req.customerName, ...extraMeta }
           );
           existing.add(String(req.customerCode));
         }
@@ -736,11 +743,19 @@
     if (myReqs.length === 0) { el.innerHTML = ''; return; }
     el.innerHTML = myReqs.map(r => {
       const afterRoute = String(r.reason || '').includes('[AFTER_ROUTE]');
-      const cls = r.status === 'approved' ? 'green' : (r.status === 'rejected' ? 'red' : 'yellow');
+      const hasVisited = DB.getVisits().some(v =>
+        String(v.repCode) === String(r.repCode) &&
+        String(v.customerCode) === String(r.customerCode) &&
+        v.visitDate === r.visitDate
+      );
+      const exp = DB.getExtraExpiryInfo(r, hasVisited);
+      const cls = r.status === 'approved' ? (exp.expired ? 'red' : 'green') : (r.status === 'rejected' ? 'red' : 'yellow');
       const lbl = r.status === 'approved'
-        ? (afterRoute
-          ? (isAr ? '✅ موافقة (بشرط إكمال خط السير)' : '✅ Approved (After Route)')
-          : (isAr ? '✅ موافقة فورية (قبل خط السير)' : '✅ Approved (Immediate)'))
+        ? (exp.expired
+          ? (isAr ? '⌛ منتهية (مضت 6 ساعات بدون زيارة)' : '⌛ Expired (6h elapsed)')
+          : (afterRoute
+            ? (isAr ? `✅ موافقة (بعد خط السير)${exp.remainingLabel ? ' • ' + exp.remainingLabel : ''}` : '✅ Approved (After Route)')
+            : (isAr ? `✅ موافقة فورية${exp.remainingLabel ? ' • ' + exp.remainingLabel : ''}` : '✅ Approved (Immediate)')))
         : (r.status === 'rejected' ? (isAr ? '❌ مرفوض' : '❌ Rejected') : (isAr ? '⏳ قيد مراجعة المشرف' : '⏳ Pending'));
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:0.8rem;">
@@ -866,11 +881,16 @@
 
   // ==================== ROUTE LIST & 150M GEOFENCE ENTRY ====================
   function getCoordsForCustomer(cust) {
-    // Always prioritize supervisor/cloud edited GPS pin over static Excel coordinate!
+    // Always prioritize supervisor/cloud pin (including CLEARED reset state!) over static Excel coordinates
     const pins = DB.getCustomerPins();
     const p = pins[String(cust.code)];
-    if (p && p.lat && p.lng) return { lat: Number(p.lat), lng: Number(p.lng) };
-    if (cust.lat && cust.lng) return { lat: Number(cust.lat), lng: Number(cust.lng) };
+    if (p) {
+      if (p.cleared || (Number(p.lat) === 0 && Number(p.lng) === 0)) return null;
+      if (p.lat && p.lng) return { lat: Number(p.lat), lng: Number(p.lng) };
+    }
+    if (cust.lat && cust.lng && !(Number(cust.lat) === 0 && Number(cust.lng) === 0)) {
+      return { lat: Number(cust.lat), lng: Number(cust.lng) };
+    }
     return null;
   }
 
@@ -902,22 +922,24 @@
 
       let statusHtml = `<span class="pill blue">${I18N.t('route_status_pending')}</span>`;
       if (visit) statusHtml = `<span class="pill green">✓ ${I18N.t('route_status_visited', { mins: visit.durationMinutes || 1 })}</span>`;
+      else if (!coords) statusHtml = `<span class="pill yellow">📍 موقع جديد — مفتوح لأول زيارة</span>`;
       else if (isInside) statusHtml = `<span class="pill green">${I18N.t('route_status_inside', { dist })}</span>`;
       else if (dist !== null) statusHtml = `<span class="pill yellow">${dist >= 1000 ? (dist / 1000).toFixed(1) + ' ' + I18N.t('km') : dist + ' ' + I18N.t('meters')}</span>`;
 
+      const remTag = (!visit && c.extraRemainingLabel) ? ` • ⌛ ${c.extraRemainingLabel}` : '';
       const extraBadge = c.isExtra
         ? (c.afterRouteOnly
-          ? `<span class="pill yellow">⭐ إضافية • ⏳ بشرط إكمال خط السير</span>`
-          : `<span class="pill green">⭐ إضافية • ✅ موافقة فورية</span>`)
+          ? `<span class="pill yellow">⭐ إضافية • بعد خط السير${remTag}</span>`
+          : `<span class="pill green">⭐ إضافية • موافقة فورية${remTag}</span>`)
         : '';
 
-      const enterBtnClass = isInside ? 'btn-secondary' : 'btn-primary';
+      const enterBtnClass = (isInside || !coords) ? 'btn-secondary' : 'btn-primary';
       const enterBtnStyle = isInside
         ? 'font-size:0.8rem;padding:9px 10px;background:var(--green);'
-        : (coords ? 'font-size:0.8rem;padding:9px 10px;opacity:0.65;' : 'font-size:0.8rem;padding:9px 10px;');
+        : (!coords ? 'font-size:0.8rem;padding:9px 10px;background:#d97706;color:#fff;' : 'font-size:0.8rem;padding:9px 10px;opacity:0.65;');
       const enterBtnLabel = isInside
         ? `✅ ${I18N.t('route_enter_btn')}`
-        : (coords ? `🔒 ${I18N.t('route_enter_btn')}` : I18N.t('route_pin_needed'));
+        : (coords ? `🔒 ${I18N.t('route_enter_btn')}` : '📍 دخول واعتماد الموقع الجديد');
 
       return `
         <div class="route-card ${isInside ? 'inside' : ''} ${visit ? 'visited' : ''}">
@@ -959,6 +981,21 @@
       return;
     }
 
+    // 6-hour auto-expiry guard on approved unvisited extra visits
+    if (cust.isExtra && cust.extraReq) {
+      const hasVisited = Boolean(getVisitFor(cust.code, selectedDateISO));
+      if (DB.getExtraExpiryInfo(cust.extraReq, hasVisited).expired) {
+        CAM_UTILS.playScanBeep(false);
+        showToast(I18N.getLang() === 'ar'
+          ? '⌛ انتهت صلاحية الزيارة الإضافية (مضت 6 ساعات بدون زيارة) وتمت إزالتها من خط السير'
+          : '⌛ This extra visit approval expired (6 hours passed without a visit).'
+        );
+        renderRouteList();
+        renderHomeProgress();
+        return;
+      }
+    }
+
     // If this is an Extra Visit approved with "After Route Completion", verify all today's scheduled customers are visited first!
     if (cust.isExtra && cust.afterRouteOnly) {
       const todayScheduled = getCustomersForDate(TODAY_ISO).filter(c => !c.isExtra);
@@ -990,8 +1027,17 @@
         return;
       }
     } else {
-      // Pin customer GPS location on first verified arrival
-      DB.setCustomerPin(cust.code, pos.lat, pos.lng);
+      // Supervisor cleared customer GPS -> First visit unlocks & permanently saves the rep's exact current GPS!
+      const latFix = Number(pos.lat.toFixed(6));
+      const lngFix = Number(pos.lng.toFixed(6));
+      DB.setCustomerPin(cust.code, latFix, lngFix);
+      cust.lat = latFix;
+      cust.lng = lngFix;
+      DB.flushSyncQueue();
+      showToast(I18N.getLang() === 'ar'
+        ? `📍 تم اعتماد وحفظ الموقع الجديد للعميل «${cust.name}» بشكل دائم ✓`
+        : `📍 New permanent GPS location saved for "${cust.name}" ✓`
+      );
     }
 
     // Ensure arrival visit is logged using deterministic stable ID — NEVER overwrite an existing arrivalTime!

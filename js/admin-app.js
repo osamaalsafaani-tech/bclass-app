@@ -138,7 +138,15 @@
     if (window.NATIVE_PUSH && currentAdminUser) {
       window.NATIVE_PUSH.registerForUser(currentAdminUser, (title, body) => {
         playAdminChime();
-        showToast(`🔔 ${title}: ${body}`);
+        const oldB = document.getElementById('adminPushBanner');
+        if (oldB) oldB.remove();
+        const banner = document.createElement('div');
+        banner.id = 'adminPushBanner';
+        banner.style.cssText = 'position:fixed;top:14px;left:12px;right:12px;z-index:9999;background:#1D2470;color:#fff;border:2px solid #FFD205;border-radius:14px;padding:12px 14px;box-shadow:0 12px 28px rgba(0,0,0,0.35);display:flex;justify-content:space-between;align-items:center;gap:10px;';
+        banner.innerHTML = `<div style="line-height:1.45;"><strong style="color:#FFD205;display:block;font-size:0.9rem;">${title}</strong><span style="font-size:0.82rem;">${body}</span></div><button type="button" style="background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:8px;padding:4px 9px;font-weight:700;cursor:pointer;">✕</button>`;
+        banner.querySelector('button').onclick = () => banner.remove();
+        document.body.appendChild(banner);
+        setTimeout(() => { if (banner.parentNode) banner.remove(); }, 9000);
         DB.pullAllFromCloud().then(() => { renderExtraRequestsTable(); checkNewPendingRequests(false); });
       });
     }
@@ -162,18 +170,23 @@
 
   function playAdminChime() {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      const ctx = new AC();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.12);
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.34);
+      const audio = new Audio('./assets/sounds/routeplan_alert.wav');
+      audio.volume = 0.95;
+      audio.play().catch(() => {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        [[783.99, 0], [987.77, 0.12], [1174.66, 0.24]].forEach(([f, delay]) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, ctx.currentTime + delay);
+          gain.gain.setValueAtTime(0.28, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.35);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay); osc.stop(ctx.currentTime + delay + 0.36);
+        });
+      });
     } catch {}
   }
 
@@ -397,10 +410,7 @@
   function renderOverviewTeamBoard() {
     const todayIso = getLocalTodayISO();
     const visibleReps = getVisibleReps();
-    const routeCustomers = [
-      ...(DB.getRoutes().customers || []),
-      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', dates: [todayIso] }
-    ];
+    const routeCustomers = (DB.getRoutes().customers || []);
     const todayVisits = DB.getVisits().filter(v => v.visitDate === todayIso);
 
     // Date & Greeting
@@ -509,11 +519,7 @@
     DB.getUsers().forEach(u => { if (u.repCode) repNameMap[String(u.repCode)] = u.fullName; });
 
     const routeObj = DB.getRoutes();
-    const allSchedPool = [
-      ...(routeObj.customers || []),
-      { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)', district: 'الرياض', dates: [targetDate] }
-    ];
-    const scheduled = allSchedPool.filter(c =>
+    const scheduled = (routeObj.customers || []).filter(c =>
       (isSuperAdmin() || repCodes.has(String(c.repCode))) &&
       (repFilter === 'ALL' || String(c.repCode) === String(repFilter)) &&
       Array.isArray(c.dates) && c.dates.includes(targetDate)
@@ -684,10 +690,6 @@
     const q = (document.getElementById('settingsLocSearch')?.value || '').trim().toLowerCase();
     const repCodes = getVisibleRepCodeSet();
     const seen = new Map();
-    if (isSuperAdmin() || repCodes.has('9999')) {
-      seen.set('999901', { repCode: '9999', code: '999901', name: 'عميل تجريبي 1 — أسامة (GPS حقيقي)' });
-      seen.set('999902', { repCode: '9999', code: '999902', name: 'عميل تجريبي 2 — للزيارة الإضافية' });
-    }
     (DB.getRoutes().customers || []).forEach(c => {
       if (!repCodes.has(String(c.repCode))) return;
       const code = String(c.code);

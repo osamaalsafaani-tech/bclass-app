@@ -26,12 +26,10 @@ window.NATIVE_BG_GPS = (() => {
 
       bgWatcherId = await BackgroundGeolocation.addWatcher(
         {
-          // Friendly, non-intrusive Android foreground service notification
-          backgroundMessage: 'تطبيق Route Plan يعمل في الخلفية لخدمة خط السير',
-          backgroundTitle: 'Route Plan',
+          // No persistent/sticky foreground notification in status bar — only real FCM push alerts appear!
           requestPermissions: true,
           stale: false,
-          distanceFilter: 15 // Wake & check every 15 meters of movement to save battery
+          distanceFilter: 15
         },
         (location, error) => {
           if (error) {

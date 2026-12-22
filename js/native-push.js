@@ -48,15 +48,15 @@ window.NATIVE_PUSH = (() => {
       if (!initialized) {
         initialized = true;
 
-        // Create High-Importance Android Notification Channel (WhatsApp-style heads-up + sound + vibration)
+        // Create High-Importance Android Notification Channel with official Route Plan chime #3
         if (typeof PushNotifications.createChannel === 'function') {
           await PushNotifications.createChannel({
-            id: 'routeplan_alerts',
-            name: 'تنبيهات Route Plan الفورية',
-            description: 'إشعارات طلبات الزيارة الإضافية والموافقات الفورية',
+            id: 'routeplan_chime_v3',
+            name: 'تنبيهات Route Plan الرسمية',
+            description: 'إشعارات فورية منبثقة بنغمة Route Plan الخاصة',
             importance: 5,
             visibility: 1,
-            sound: 'default',
+            sound: 'routeplan_alert.wav',
             vibration: true,
             lights: true
           }).catch(() => {});
